@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#10191a">
+    <meta name="description" content="Prototipo open world 3D ambientato in Italia.">
+    <link rel="icon" href="data:,">
+    <title>CITY LIFE ITALIA</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-synthesis: none;
+        --panel: rgb(13 24 26 / 88%);
+        --line: rgb(196 231 218 / 19%);
+        --muted: #a6b9b2;
+        --accent: #8de0a2;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+      body { background: #10191a; color: #f1f5ed; }
+      button, select { font: inherit; }
+      button { color: inherit; }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      .hud { position: fixed; inset: 0; pointer-events: none; }
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+        box-shadow: 0 8px 28px rgb(0 0 0 / 20%);
+        backdrop-filter: blur(8px);
+      }
+      .topbar {
+        position: absolute;
+        top: max(12px, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 12px;
+        pointer-events: auto;
+        white-space: nowrap;
+      }
+      .brand { font-size: 12px; font-weight: 800; letter-spacing: .12em; }
+      #city-select {
+        max-width: 190px;
+        padding: 7px 28px 7px 9px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #182729;
+        color: #f1f5ed;
+      }
+      .stats, .account {
+        position: absolute;
+        top: max(68px, calc(env(safe-area-inset-top) + 60px));
+        width: min(245px, 34vw);
+        padding: 12px;
+      }
+      .stats { left: 14px; }
+      .account { right: 14px; text-align: right; }
+      .panel-title { margin: 0 0 8px; color: var(--muted); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+      .meter { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 7px; margin: 5px 0; font-size: 11px; }
+      .meter-track { height: 6px; overflow: hidden; border-radius: 8px; background: #334342; }
+      .meter-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--accent); transition: width .15s linear; }
+      .meter-value { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+      #oxygen-row[hidden] { display: none; }
+      #objective { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.4; }
+      #objective small { display: block; color: var(--muted); }
+      .stars { margin: 0 0 5px; color: #f1bf56; letter-spacing: .15em; font-size: 16px; }
+      .clues { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 9px; }
+      .clue { padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; color: #82938d; font-size: 10px; }
+      .account-line { margin: 3px 0; font-size: 12px; }
+      .account-line strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+      .minimap-panel { position: absolute; left: 14px; bottom: 14px; width: 174px; padding: 8px; }
+      #minimap { display: block; width: 156px; height: 118px; border-radius: 8px; }
+      .map-caption { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 10px; }
+      #coordinates {
+        position: absolute;
+        bottom: max(18px, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 7px 10px;
+        color: #e1ebe4;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      #toast {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        max-width: min(86vw, 360px);
+        padding: 11px 15px;
+        text-align: center;
+        font-size: 13px;
+        opacity: 0;
+        transition: opacity .2s;
+      }
+      #toast.visible { opacity: 1; }
+      #status { position: absolute; right: 14px; bottom: 14px; color: var(--muted); font-size: 10px; }
+
+      .touch-controls { display: none; }
+      @media (pointer: coarse), (max-width: 760px) {
+        .touch-controls { display: block; }
+        .stats { top: max(66px, calc(env(safe-area-inset-top) + 58px)); width: min(210px, 48vw); left: 8px; padding: 9px; }
+        .account { top: max(66px, calc(env(safe-area-inset-top) + 58px)); width: min(190px, 44vw); right: 8px; padding: 9px; }
+        .clues { flex-wrap: wrap; gap: 3px; }
+        .clue { padding: 2px 3px; font-size: 8px; }
+        .minimap-panel { left: 8px; bottom: max(168px, calc(env(safe-area-inset-bottom) + 155px)); width: 148px; padding: 6px; }
+        #minimap { width: 134px; height: 100px; }
+        #coordinates { bottom: max(145px, calc(env(safe-area-inset-bottom) + 132px)); font-size: 10px; }
+        #status { right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); }
+        .stick {
+          position: absolute;
+          bottom: max(14px, env(safe-area-inset-bottom));
+          width: clamp(104px, 19vw, 132px);
+          height: clamp(104px, 19vw, 132px);
+          border: 1px solid rgb(227 246 234 / 35%);
+          border-radius: 50%;
+          background: rgb(20 39 40 / 45%);
+          pointer-events: auto;
+          touch-action: none;
+        }
+        #move-stick { left: max(14px, env(safe-area-inset-left)); }
+        #look-stick { right: max(14px, env(safe-area-inset-right)); }
+        .stick::after {
+          content: "";
+          position: absolute;
+          inset: 34%;
+          border: 1px solid rgb(227 246 234 / 17%);
+          border-radius: 50%;
+        }
+        .stick-knob {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          z-index: 1;
+          width: 42%;
+          height: 42%;
+          transform: translate(-50%, -50%);
+          border: 1px solid rgb(227 246 234 / 60%);
+          border-radius: 50%;
+          background: rgb(141 224 162 / 42%);
+        }
+        .touch-actions {
+          position: absolute;
+          right: max(14px, env(safe-area-inset-right));
+          bottom: max(164px, calc(env(safe-area-inset-bottom) + 150px));
+          display: grid;
+          grid-template-columns: repeat(2, 52px);
+          gap: 6px;
+          pointer-events: auto;
+        }
+        .action-button {
+          min-height: 42px;
+          padding: 4px;
+          border: 1px solid var(--line);
+          border-radius: 11px;
+          background: rgb(13 24 26 / 88%);
+          font-size: 10px;
+          touch-action: none;
+        }
+        .action-button:disabled { color: #83918c; opacity: .65; }
+      }
+      @media (max-height: 560px) and (pointer: coarse) {
+        .stats, .account { top: 58px; }
+        .minimap-panel { display: none; }
+        #coordinates { bottom: 136px; }
+        .touch-actions { bottom: 140px; }
+      }
+      @media (max-width: 380px) {
+        .topbar { gap: 8px; padding: 7px 9px; }
+        .brand { font-size: 10px; letter-spacing: .07em; }
+        #city-select { max-width: 145px; padding: 6px 20px 6px 7px; }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="game-canvas" aria-label="Mondo 3D di CITY LIFE ITALIA"></canvas>
+    <main class="hud" aria-label="Interfaccia di gioco">
+      <header class="topbar panel">
+        <span class="brand">CITY LIFE ITALIA</span>
+        <label class="sr-only" for="city-select">Città</label>
+        <select id="city-select" aria-label="Seleziona città">
+          <option value="roma">Roma</option>
+          <option value="milano">Milano</option>
+          <option value="venezia">Venezia</option>
+          <option value="napoli">Napoli</option>
+          <option value="cortina">Cortina d'Ampezzo</option>
+        </select>
+      </header>
+
+      <section class="stats panel" aria-label="Stato del personaggio">
+        <h2 class="panel-title">Stato</h2>
+        <div class="meter"><span>Salute</span><div class="meter-track"><div id="health-fill" class="meter-fill"></div></div><span id="health-value" class="meter-value">100</span></div>
+        <div class="meter"><span>Resistenza</span><div class="meter-track"><div id="stamina-fill" class="meter-fill"></div></div><span id="stamina-value" class="meter-value">100</span></div>
+        <div class="meter"><span>Focus</span><div class="meter-track"><div id="focus-fill" class="meter-fill"></div></div><span id="focus-value" class="meter-value">100</span></div>
+        <div id="oxygen-row" class="meter" hidden><span>Ossigeno</span><div class="meter-track"><div id="oxygen-fill" class="meter-fill"></div></div><span id="oxygen-value" class="meter-value">100</span></div>
+        <div id="objective"><small>Obiettivo attivo</small><span id="objective-name">Esplora la città</span><small id="objective-distance">—</small></div>
+      </section>
+
+      <section class="account panel" aria-label="Ricerca e denaro">
+        <h2 class="panel-title">Ricerca &amp; denaro</h2>
+        <div id="stars" class="stars" aria-label="Ricercato: zero stelle">☆☆☆☆☆☆</div>
+        <div class="clues" aria-label="Indizi polizia non attivi">
+          <span class="clue" title="Volto: non implementato">Volto</span>
+          <span class="clue" title="Abiti: non implementati">Abiti</span>
+          <span class="clue" title="Auto: non implementate">Auto</span>
+          <span class="clue" title="Arma: non implementata">Arma</span>
+          <span class="clue" title="CCTV: non implementato">CCTV</span>
+        </div>
+        <p class="account-line">Contanti <strong id="cash-value">€ 0</strong></p>
+        <p class="account-line">Banca <strong id="bank-value">€ 0</strong></p>
+        <p class="account-line">Munizioni <strong id="ammo-value">—</strong></p>
+      </section>
+
+      <section class="minimap-panel panel" aria-label="Minimappa">
+        <canvas id="minimap" width="312" height="236" aria-label="Minimappa 2D"></canvas>
+        <div class="map-caption"><span id="map-city">Roma</span><span id="time-theme">GIORNO</span></div>
+      </section>
+      <output id="coordinates" class="panel" aria-live="off">Lat — · Lon —</output>
+      <div id="toast" class="panel" role="status" aria-live="polite"></div>
+      <div id="status">Prototipo · GPS non collegato</div>
+
+      <section class="touch-controls" aria-label="Controlli touch">
+        <div id="move-stick" class="stick" role="application" aria-label="Joystick movimento"><span class="stick-knob"></span></div>
+        <div id="look-stick" class="stick" role="application" aria-label="Joystick camera"><span class="stick-knob"></span></div>
+        <div class="touch-actions">
+          <button id="jump-button" class="action-button" type="button">Salto</button>
+          <button id="sprint-button" class="action-button" type="button">Corsa</button>
+          <button id="interact-button" class="action-button" type="button">Interagisci</button>
+          <button id="vehicle-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Entra/esci</button>
+          <button id="accelerate-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Accelera</button>
+          <button id="brake-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Freno</button>
+          <button id="horn-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Clacson</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
