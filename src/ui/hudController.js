@@ -108,9 +108,21 @@ export class HudController {
     const centerY = height / 2;
     const scale = Math.min(width, height) / 2500;
     context.clearRect(0, 0, width, height);
-    context.fillStyle = isNight
-      ? cityId === "venezia" || cityId === "napoli" ? "#102a3c" : "#18291f"
-      : cityId === "venezia" || cityId === "napoli" ? "#164f62" : "#27392f";
+    const dayMapColors = {
+      roma: "#28392f",
+      milano: "#303b38",
+      venezia: "#164f62",
+      napoli: "#1f5560",
+      cortina: "#314138",
+    };
+    const nightMapColors = {
+      roma: "#18291f",
+      milano: "#1b2826",
+      venezia: "#102a3c",
+      napoli: "#102e38",
+      cortina: "#172720",
+    };
+    context.fillStyle = isNight ? nightMapColors[cityId] : dayMapColors[cityId];
     context.fillRect(0, 0, width, height);
 
     context.save();
