@@ -11,6 +11,12 @@ export class CameraController {
     this.yaw = 0;
     this.pitch = 0.27;
     this.lookSensitivity = 2.2;
+    this.vehicleMode = false;
+  }
+
+  setVehicleMode(enabled) {
+    this.vehicleMode = enabled;
+    this.pitch = enabled ? 0.19 : 0.27;
   }
 
   rotate(horizontal, vertical, deltaSeconds) {
@@ -48,11 +54,12 @@ export class CameraController {
     }
 
     const target = this.player.position.clone();
-    target.y += 1.15;
-    const horizontalDistance = CAMERA_DISTANCE * Math.cos(this.pitch);
+    target.y += this.vehicleMode ? 1.55 : 1.15;
+    const distance = this.vehicleMode ? CAMERA_DISTANCE * 1.65 : CAMERA_DISTANCE;
+    const horizontalDistance = distance * Math.cos(this.pitch);
     this.camera.position.set(
       target.x + Math.sin(this.yaw) * horizontalDistance,
-      target.y + CAMERA_DISTANCE * Math.sin(this.pitch) + 1.1,
+      target.y + distance * Math.sin(this.pitch) + (this.vehicleMode ? 1.6 : 1.1),
       target.z + Math.cos(this.yaw) * horizontalDistance,
     );
     this.camera.lookAt(target);

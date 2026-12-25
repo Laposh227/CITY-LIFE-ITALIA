@@ -11,14 +11,15 @@ deve poter caricare il modulo Three.js dal CDN e supportare WebGL.
 ## Controlli attualmente disponibili
 
 - **Desktop:** WASD/frecce per muoversi, Shift per correre, Spazio per saltare;
-  E per provare l'interazione; clicca il mondo e trascina il mouse con il
-  puntatore agganciato per ruotare la camera.
+  E per entrare/uscire dall'auto vicino al veicolo, W/S acceleratore/freno,
+  A/D sterzo e H clacson. F prova un'interazione; clicca il mondo e trascina il
+  mouse con il puntatore agganciato per ruotare la camera.
 - **Touch:** joystick sinistro per muoversi, destro per ruotare la camera;
-  pulsanti Salto, Corsa e Interagisci.
+  pulsanti Salto, Corsa, Interagisci, Veicolo, Gas, Freno e Clacson.
 - **Gamepad:** levette analogiche, pulsante principale per saltare e pulsante
-  inferiore per correre.
+  inferiore per accelerare o correre; pulsante Veicolo entra/esce.
 
-## Stato della terza micro-fase
+## Stato della quarta micro-fase
 
 Roma, Milano, Venezia, Napoli e Cortina d'Ampezzo hanno preset selezionabili.
 Il personaggio si muove su un terreno non suddiviso in tile; i preset costieri
@@ -42,9 +43,17 @@ Venezia canali, isole e ponti, Napoli lungomare e rilievo vesuviano, Cortina str
 alpine e montagne. Gli elementi sono mesh low-poly o istanze semplici, senza ombre,
 texture pesanti o librerie aggiuntive.
 
-Le sagome non sono dati cartografici ufficiali e non rappresentano fedelmente
-coste, fiumi, isole o strade. Edifici, veicoli, combattimento, inventario,
-polizia e progressione economica restano da implementare.
+È disponibile una sola auto guidabile, vicino al punto di partenza di ogni
+preset. Quattro auto e otto pedoni per città seguono percorsi ripetuti tramite
+InstancedMesh. Le collisioni con edifici, limiti terrestri, veicoli e pedoni
+sono approssimate con cerchi e rettangoli; urtare traffico o pedoni aumenta le
+stelle ricercato, e gli urti con i pedoni riducono la salute.
+
+Le sagome e i percorsi non sono dati cartografici ufficiali: non rappresentano
+fedelmente coste, fiumi, isole o rete stradale. Il modello di guida è arcade,
+senza retromarcia, traffico adattivo, danni ai veicoli, pedoni animati o
+comportamento di polizia. Combattimento, inventario e progressione economica
+restano da implementare.
 
 ## Verifica manuale
 
@@ -58,3 +67,7 @@ All'avvio verificabile di GitHub Pages, controlla inoltre che i riferimenti
 schematici siano riconoscibili cambiando preset, che la DPR resti limitata,
 che il frame rate resti stabile su Moto G04 e che minimappa, GPS e joystick non
 vengano coperti dai nuovi elementi.
+
+Verifica inoltre ingresso/uscita dall'auto con E e pulsante touch, accelerazione,
+frenata, sterzo e clacson; controlla gli urti contro edifici e traffico e che
+le stelle HUD aumentino senza bloccare i controlli o il GPS.

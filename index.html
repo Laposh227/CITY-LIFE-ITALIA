@@ -188,6 +188,7 @@
           touch-action: none;
         }
         .action-button:disabled { color: #83918c; opacity: .65; }
+        .action-button:active { border-color: var(--accent); background: #29423b; }
       }
       @media (max-height: 560px) and (pointer: coarse) {
         .stats, .account { top: 58px; }
@@ -262,10 +263,10 @@
           <button id="jump-button" class="action-button" type="button">Salto</button>
           <button id="sprint-button" class="action-button" type="button">Corsa</button>
           <button id="interact-button" class="action-button" type="button">Interagisci</button>
-          <button id="vehicle-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Entra/esci</button>
-          <button id="accelerate-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Accelera</button>
-          <button id="brake-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Freno</button>
-          <button id="horn-button" class="action-button" type="button" disabled title="Veicoli non ancora implementati">Clacson</button>
+          <button id="vehicle-button" class="action-button" type="button" title="Entra o esci dal veicolo">Veicolo</button>
+          <button id="accelerate-button" class="action-button" type="button" title="Tieni premuto per accelerare">Gas</button>
+          <button id="brake-button" class="action-button" type="button" title="Tieni premuto per frenare">Freno</button>
+          <button id="horn-button" class="action-button" type="button" title="Suona il clacson">Clacson</button>
         </div>
       </section>
     </main>

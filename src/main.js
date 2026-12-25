@@ -9,6 +9,11 @@ import {
 } from "./world/italyTerrain.js";
 import { HudController } from "./ui/hudController.js";
 import { TouchControls } from "./ui/touchControls.js";
+import {
+  createCityLife,
+  getCityLifeCollision,
+  updateCityLife,
+} from "./world/cityLife.js";
 
 const canvas = document.querySelector("#game-canvas");
 const citySelect = document.querySelector("#city-select");
@@ -43,6 +48,17 @@ player.add(head);
 scene.add(player);
 
 const cameraController = new CameraController(camera, player);
+const carMesh = createPlayerVehicle();
+scene.add(carMesh);
+const vehicle = {
+  active: false,
+  heading: 0,
+  speed: 0,
+  position: new THREE.Vector3(-18, 0, 0),
+  collisionCooldown: 0,
+};
+carMesh.position.copy(vehicle.position);
+let cityLife = null;
 let cityId = citySelect.value;
 let city = getCityPreset(cityId);
 let terrain = null;
@@ -62,11 +78,77 @@ const gameState = {
 let verticalVelocity = 0;
 let grounded = true;
 let jumpQueued = false;
+let vehicleQueued = false;
+let hornQueued = false;
+let hornAudio = null;
+let wantedCooldown = 0;
 const keyState = new Set();
 const clock = new THREE.Clock();
 let previousGamepadButtons = [];
 let lightingCheck = 0;
 let isNight = false;
+
+function createPlayerVehicle() {
+  const car = new THREE.Group();
+  const bodyMaterial = new THREE.MeshStandardMaterial({
+    color: 0x3b83c5,
+    roughness: 0.72,
+    flatShading: true,
+  });
+  const glassMaterial = new THREE.MeshStandardMaterial({
+    color: 0x8bb5c5,
+    roughness: 0.45,
+    flatShading: true,
+  });
+  const wheelMaterial = new THREE.MeshStandardMaterial({
+    color: 0x262b30,
+    roughness: 1,
+    flatShading: true,
+  });
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2, 0.76, 4.1), bodyMaterial);
+  chassis.position.y = 0.72;
+  car.add(chassis);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.82, 1.85), glassMaterial);
+  cabin.position.set(0, 1.43, 0.12);
+  car.add(cabin);
+  const wheelGeometry = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 8);
+  for (const x of [-1.02, 1.02]) {
+    for (const z of [-1.25, 1.3]) {
+      const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(x, 0.42, z);
+      car.add(wheel);
+    }
+  }
+  return car;
+}
+
+function playHorn() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  hornAudio ||= new AudioContextClass();
+  if (hornAudio.state === "suspended") hornAudio.resume();
+
+  const oscillator = hornAudio.createOscillator();
+  const gain = hornAudio.createGain();
+  oscillator.type = "square";
+  oscillator.frequency.setValueAtTime(390, hornAudio.currentTime);
+  oscillator.frequency.setValueAtTime(470, hornAudio.currentTime + 0.08);
+  gain.gain.setValueAtTime(0.0001, hornAudio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.045, hornAudio.currentTime + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, hornAudio.currentTime + 0.22);
+  oscillator.connect(gain);
+  gain.connect(hornAudio.destination);
+  oscillator.start();
+  oscillator.stop(hornAudio.currentTime + 0.23);
+}
+
+touch.setActionHandler((action) => {
+  if (action !== "horn" || !vehicle.active) return;
+  playHorn();
+  hornQueued = true;
+});
 
 function localItalyHour() {
   return Number(new Intl.DateTimeFormat("it-IT", {
@@ -87,6 +169,25 @@ function syncLighting() {
   sunlight.intensity = isNight ? 0.45 : 2.2;
 }
 
+function collidesWithBuildings(x, z, radius) {
+  return (terrain?.userData.obstacles || []).some((obstacle) => {
+    const closestX = Math.max(obstacle.x - obstacle.halfWidth, Math.min(x, obstacle.x + obstacle.halfWidth));
+    const closestZ = Math.max(obstacle.z - obstacle.halfDepth, Math.min(z, obstacle.z + obstacle.halfDepth));
+    return Math.hypot(x - closestX, z - closestZ) < radius;
+  });
+}
+
+function canOccupy(x, z, radius) {
+  const onLand = isLandAtWorldPoint(x, z, cityId);
+  const inCoastalWater = city.hasWater && Math.abs(x) <= 1450 && Math.abs(z) <= 1450;
+  if (!onLand && !inCoastalWater) return false;
+  if (onLand && collidesWithBuildings(x, z, radius)) return false;
+  if (!vehicle.active && Math.hypot(x - vehicle.position.x, z - vehicle.position.z) < radius + 2.4) {
+    return false;
+  }
+  return true;
+}
+
 function setCity(nextCityId) {
   cityId = nextCityId;
   city = getCityPreset(cityId);
@@ -98,9 +199,29 @@ function setCity(nextCityId) {
       else object.material?.dispose();
     });
   }
+  if (cityLife) {
+    scene.remove(cityLife.group);
+    cityLife.group.traverse((object) => {
+      object.geometry?.dispose();
+      if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+      else object.material?.dispose();
+    });
+  }
   terrain = createCityTerrain(THREE, cityId);
   scene.add(terrain);
+  cityLife = createCityLife(THREE, cityId);
+  scene.add(cityLife.group);
   player.position.set(0, 0, 0);
+  player.visible = true;
+  vehicle.active = false;
+  vehicle.speed = 0;
+  vehicle.heading = 0;
+  vehicle.collisionCooldown = 0;
+  vehicle.position.set(-18, 0, 0);
+  carMesh.position.copy(vehicle.position);
+  carMesh.visible = true;
+  carMesh.rotation.y = vehicle.heading;
+  cameraController.setVehicleMode(false);
   routeTarget = { ...city.objective };
   gameState.routeName = `Raggiungi il punto ${city.name}`;
   cameraController.reset();
@@ -110,8 +231,7 @@ function setCity(nextCityId) {
 }
 
 function moveAllowed(x, z) {
-  if (isLandAtWorldPoint(x, z, cityId)) return true;
-  return city.hasWater && Math.abs(x) <= 1450 && Math.abs(z) <= 1450;
+  return canOccupy(x, z, 1.25);
 }
 
 function getKeyboardInput() {
@@ -130,7 +250,11 @@ function getGamepadInput() {
   const gamepad = navigator.getGamepads?.().find(Boolean);
   if (!gamepad) {
     previousGamepadButtons = [];
-    return { x: 0, y: 0, lookX: 0, lookY: 0, sprint: false };
+    return {
+      x: 0, y: 0, lookX: 0, lookY: 0, sprint: false,
+      jump: false, horn: false, interact: false, vehicle: false,
+      accelerate: false, brake: false,
+    };
   }
   const deadzone = (value) => Math.abs(value) < 0.16 ? 0 : value;
   const pressed = gamepad.buttons.map((button) => Boolean(button?.pressed));
@@ -143,8 +267,11 @@ function getGamepadInput() {
     lookY: deadzone(gamepad.axes[3] || 0),
     sprint: Boolean(gamepad.buttons[7]?.pressed),
     jump: justPressed(0),
+    horn: justPressed(1),
     interact: justPressed(2),
     vehicle: justPressed(3),
+    accelerate: Boolean(gamepad.buttons[7]?.pressed) || gamepad.axes[1] < -0.2,
+    brake: Boolean(gamepad.buttons[6]?.pressed) || gamepad.axes[1] > 0.2,
   };
 }
 
@@ -156,10 +283,97 @@ function combineAxis(keyboard, gamepad, touchAxis, axisName) {
 
 function showUnavailableAction(action) {
   const messages = {
-    interact: "Non ci sono ancora interazioni in questa zona.",
-    vehicle: "I veicoli non sono ancora implementati.",
+    interact: "Nessuna interazione disponibile qui.",
+    vehicle: "Avvicinati al veicolo per entrare.",
   };
   hud.showToast(messages[action] || "Questa funzione non è ancora disponibile.");
+}
+
+function registerTrafficImpact(collision) {
+  if (!collision || wantedCooldown > 0) return;
+  wantedCooldown = 2.4;
+  gameState.wantedLevel = Math.min(6, gameState.wantedLevel + 1);
+  if (collision.type === "pedestrian") {
+    gameState.health = Math.max(0, gameState.health - 7);
+    hud.showToast("Urto con un pedone · livello ricercato aumentato");
+  } else {
+    hud.showToast("Urto con un veicolo · livello ricercato aumentato");
+  }
+}
+
+function toggleVehicle() {
+  if (vehicle.active) {
+    if (Math.abs(vehicle.speed) > 2.5) {
+      hud.showToast("Frena quasi fino a fermarti prima di uscire.");
+      return;
+    }
+    const sideOffsets = [
+      { x: Math.cos(vehicle.heading) * 3.5, z: -Math.sin(vehicle.heading) * 3.5 },
+      { x: -Math.cos(vehicle.heading) * 3.5, z: Math.sin(vehicle.heading) * 3.5 },
+      { x: Math.sin(vehicle.heading) * 5, z: Math.cos(vehicle.heading) * 5 },
+    ];
+    const exitPosition = sideOffsets
+      .map((offset) => ({ x: vehicle.position.x + offset.x, z: vehicle.position.z + offset.z }))
+      .find((point) => canOccupy(point.x, point.z, 1.2));
+    if (!exitPosition) {
+      hud.showToast("Non c'è spazio sicuro per uscire.");
+      return;
+    }
+    vehicle.active = false;
+    vehicle.speed = 0;
+    player.position.set(exitPosition.x, 0, exitPosition.z);
+    player.visible = true;
+    carMesh.visible = true;
+    cameraController.setVehicleMode(false);
+    hud.showToast("Sei uscito dal veicolo");
+    return;
+  }
+
+  const distance = Math.hypot(
+    player.position.x - vehicle.position.x,
+    player.position.z - vehicle.position.z,
+  );
+  if (distance > 20) {
+    showUnavailableAction("vehicle");
+    return;
+  }
+  vehicle.active = true;
+  vehicle.speed = 0;
+  player.position.copy(vehicle.position);
+  player.visible = false;
+  carMesh.visible = true;
+  carMesh.rotation.y = vehicle.heading;
+  cameraController.yaw = vehicle.heading;
+  cameraController.setVehicleMode(true);
+  hud.showToast("Sei al volante");
+}
+
+function updateVehicle(deltaSeconds, steering, accelerate, brake) {
+  if (accelerate) vehicle.speed = Math.min(19, vehicle.speed + 9 * deltaSeconds);
+  else vehicle.speed = Math.max(0, vehicle.speed - 2.6 * deltaSeconds);
+  if (brake) vehicle.speed = Math.max(0, vehicle.speed - 16 * deltaSeconds);
+
+  if (Math.abs(vehicle.speed) > 0.3) {
+    vehicle.heading -= steering * Math.min(1, vehicle.speed / 4) * 0.92 * deltaSeconds;
+  }
+  const nextX = vehicle.position.x - Math.sin(vehicle.heading) * vehicle.speed * deltaSeconds;
+  const nextZ = vehicle.position.z - Math.cos(vehicle.heading) * vehicle.speed * deltaSeconds;
+  if (!canOccupy(nextX, nextZ, 2.7)) {
+    vehicle.speed = -vehicle.speed * 0.18;
+  } else {
+    vehicle.position.set(nextX, 0, nextZ);
+  }
+
+  vehicle.collisionCooldown = Math.max(0, vehicle.collisionCooldown - deltaSeconds);
+  const collision = getCityLifeCollision(cityLife, vehicle.position.x, vehicle.position.z, 1.6);
+  if (collision && vehicle.collisionCooldown === 0) {
+    vehicle.collisionCooldown = 1.4;
+    vehicle.speed *= -0.22;
+    registerTrafficImpact(collision);
+  }
+  carMesh.position.copy(vehicle.position);
+  carMesh.rotation.y = vehicle.heading;
+  player.position.copy(vehicle.position);
 }
 
 function update(deltaSeconds) {
@@ -168,6 +382,8 @@ function update(deltaSeconds) {
     syncLighting();
     lightingCheck = 0;
   }
+  wantedCooldown = Math.max(0, wantedCooldown - deltaSeconds);
+  updateCityLife(cityLife, deltaSeconds);
   const keyboard = getKeyboardInput();
   const gamepad = getGamepadInput();
   const moveX = combineAxis(keyboard, gamepad, touch.move.x, "x");
@@ -178,28 +394,46 @@ function update(deltaSeconds) {
   const previousX = player.position.x;
   const previousZ = player.position.z;
   cameraController.rotate(cameraX, cameraY, deltaSeconds);
-  cameraController.update(deltaSeconds, moveX, moveY, sprinting && gameState.energy > 0, moveAllowed);
+  if (vehicle.active) {
+    const accelerate = keyboard.y > 0 || gamepad.accelerate || touch.isHeld("accelerate") || moveY > 0.15;
+    const brake = keyboard.y < 0 || gamepad.brake || touch.isHeld("brake") || moveY < -0.15;
+    updateVehicle(deltaSeconds, moveX, accelerate, brake);
+    cameraController.update(deltaSeconds, 0, 0, false, () => true);
+  } else {
+    cameraController.update(deltaSeconds, moveX, moveY, sprinting && gameState.energy > 0, moveAllowed);
+    carMesh.position.copy(vehicle.position);
+    carMesh.rotation.y = vehicle.heading;
+  }
 
   const moving = Math.hypot(
     player.position.x - previousX,
     player.position.z - previousZ,
   ) > 0.001;
-  if (sprinting && moving && gameState.energy > 0) {
+  if (!vehicle.active && sprinting && moving && gameState.energy > 0) {
     gameState.energy = Math.max(0, gameState.energy - 23 * deltaSeconds);
-  } else {
+  } else if (!vehicle.active) {
     gameState.energy = Math.min(100, gameState.energy + 15 * deltaSeconds);
   }
 
-  if (jumpQueued || gamepad.jump || touch.consumePress("jump")) {
+  if (!vehicle.active && (jumpQueued || gamepad.jump || touch.consumePress("jump"))) {
     if (grounded) {
       verticalVelocity = 5.2;
       grounded = false;
     }
     jumpQueued = false;
   }
+  touch.consumePress("accelerate");
+  touch.consumePress("brake");
+  if (touch.consumePress("vehicle") || gamepad.vehicle || vehicleQueued) toggleVehicle();
+  vehicleQueued = false;
   if (touch.consumePress("interact") || gamepad.interact) showUnavailableAction("interact");
-  if (touch.consumePress("vehicle") || gamepad.vehicle) showUnavailableAction("vehicle");
-  for (const action of ["accelerate", "brake", "horn"]) touch.consumePress(action);
+  if (touch.consumePress("horn") || gamepad.horn) {
+    if (vehicle.active) {
+      if (!hornQueued) playHorn();
+      hornQueued = false;
+      hud.showToast("Beep!");
+    }
+  }
 
   gameState.inWater = city.hasWater
     && !isLandAtWorldPoint(player.position.x, player.position.z, cityId);
@@ -216,6 +450,9 @@ function update(deltaSeconds) {
       verticalVelocity = 0;
       grounded = true;
     }
+    if (!vehicle.active && moving) {
+      registerTrafficImpact(getCityLifeCollision(cityLife, player.position.x, player.position.z, 1.1));
+    }
     gameState.oxygen = Math.min(100, gameState.oxygen + 24 * deltaSeconds);
   }
 
@@ -223,6 +460,14 @@ function update(deltaSeconds) {
     gameState.health = Math.max(0, gameState.health - 8 * deltaSeconds);
   }
   if (gameState.health === 0) {
+    if (vehicle.active) {
+      vehicle.active = false;
+      vehicle.speed = 0;
+      vehicle.position.set(-18, 0, 0);
+      carMesh.position.copy(vehicle.position);
+      player.visible = true;
+      cameraController.setVehicleMode(false);
+    }
     player.position.set(0, 0, 0);
     gameState.health = 100;
     gameState.energy = Math.max(50, gameState.energy);
@@ -266,8 +511,12 @@ window.addEventListener("keydown", (event) => {
   keyState.add(key);
   if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) event.preventDefault();
   if (key === " " && !event.repeat) jumpQueued = true;
-  if (key === "e" && !event.repeat) showUnavailableAction("interact");
-  if (key === "f" && !event.repeat) showUnavailableAction("vehicle");
+  if (key === "e" && !event.repeat) vehicleQueued = true;
+  if (key === "f" && !event.repeat) showUnavailableAction("interact");
+  if (key === "h" && !event.repeat && vehicle.active) {
+    playHorn();
+    hornQueued = true;
+  }
 });
 window.addEventListener("keyup", (event) => keyState.delete(event.key.toLowerCase()));
 window.addEventListener("blur", () => keyState.clear());

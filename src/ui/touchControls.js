@@ -14,6 +14,8 @@ export class TouchControls {
     this.look = { x: 0, y: 0 };
     this.sprinting = false;
     this.presses = new Set();
+    this.held = new Set();
+    this.actionHandler = null;
     this.bindStick("move-stick", this.move);
     this.bindStick("look-stick", this.look);
 
@@ -23,10 +25,14 @@ export class TouchControls {
       const press = (event) => {
         event.preventDefault();
         if (button.disabled) return;
+        button.setPointerCapture(event.pointerId);
         this.presses.add(action);
+        this.held.add(action);
         if (action === "sprint") this.sprinting = true;
+        this.actionHandler?.(action);
       };
       const release = () => {
+        this.held.delete(action);
         if (action === "sprint") this.sprinting = false;
       };
       button.addEventListener("pointerdown", press);
@@ -82,5 +88,13 @@ export class TouchControls {
     if (!this.presses.has(action)) return false;
     this.presses.delete(action);
     return true;
+  }
+
+  isHeld(action) {
+    return this.held.has(action);
+  }
+
+  setActionHandler(handler) {
+    this.actionHandler = handler;
   }
 }

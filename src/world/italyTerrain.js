@@ -160,6 +160,7 @@ function createBuildingInstances(THREE, cityId, preset) {
   });
   const instances = new THREE.InstancedMesh(geometry, material, layout.count);
   const dummy = new THREE.Object3D();
+  const obstacles = [];
   let placed = 0;
   let attempts = 0;
 
@@ -168,6 +169,7 @@ function createBuildingInstances(THREE, cityId, preset) {
     const x = (((index * 73 + layout.seed * 29) % 1500) - 750);
     const z = (((index * 137 + layout.seed * 47) % 1500) - 750);
     if (!isLandAtWorldPoint(x, z, cityId)) continue;
+    if (Math.hypot(x, z) < 100) continue;
     if (Math.abs(x) < 55 && cityId !== "venezia") continue;
     if (cityId === "roma" && Math.abs(z) < 90) continue;
     if (cityId === "napoli" && z > 260) continue;
@@ -185,10 +187,17 @@ function createBuildingInstances(THREE, cityId, preset) {
     dummy.rotation.y = (index % 4) * Math.PI / 2;
     dummy.updateMatrix();
     instances.setMatrixAt(placed++, dummy.matrix);
+    obstacles.push({
+      x,
+      z,
+      halfWidth: layout.width * 0.6,
+      halfDepth: layout.width * 0.5,
+    });
   }
   instances.count = placed;
   instances.instanceMatrix.needsUpdate = true;
   instances.userData.city = cityId;
+  instances.userData.obstacles = obstacles;
   return instances;
 }
 
@@ -417,7 +426,9 @@ export function createCityTerrain(THREE, cityId) {
     cortina: addCortinaReferences,
   };
   references[cityId](THREE, terrain, roadMaterial, stoneMaterial);
-  terrain.add(createBuildingInstances(THREE, cityId, preset));
+  const buildings = createBuildingInstances(THREE, cityId, preset);
+  terrain.add(buildings);
+  terrain.userData.obstacles = buildings.userData.obstacles;
 
   const target = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16, 0.16, 2.5, 6),
