@@ -186,6 +186,7 @@ export function createCityTerrain(THREE, cityId) {
   );
   target.position.set(preset.objective.x, 1.25, preset.objective.z);
   terrain.add(target);
+  terrain.userData.routeMarker = target;
 
   return terrain;
 }

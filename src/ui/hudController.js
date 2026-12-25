@@ -10,17 +10,38 @@ export class HudController {
       city: document.querySelector("#map-city"),
       coordinates: document.querySelector("#coordinates"),
       distance: document.querySelector("#objective-distance"),
+      objectiveName: document.querySelector("#objective-name"),
       theme: document.querySelector("#time-theme"),
       healthFill: document.querySelector("#health-fill"),
       healthValue: document.querySelector("#health-value"),
-      staminaFill: document.querySelector("#stamina-fill"),
-      staminaValue: document.querySelector("#stamina-value"),
+      energyFill: document.querySelector("#energy-fill"),
+      energyValue: document.querySelector("#energy-value"),
       oxygenRow: document.querySelector("#oxygen-row"),
       oxygenFill: document.querySelector("#oxygen-fill"),
       oxygenValue: document.querySelector("#oxygen-value"),
+      cash: document.querySelector("#cash-value"),
+      bank: document.querySelector("#bank-value"),
+      stars: document.querySelector("#stars"),
       toast: document.querySelector("#toast"),
     };
     this.toastTimeout = 0;
+    this.routeSelectionHandler = null;
+    this.currentMapPlayerWorld = { x: 0, z: 0 };
+    this.canvas.addEventListener("click", (event) => {
+      if (!this.routeSelectionHandler) return;
+      const bounds = this.canvas.getBoundingClientRect();
+      const x = ((event.clientX - bounds.left) / bounds.width) * this.canvas.width;
+      const y = ((event.clientY - bounds.top) / bounds.height) * this.canvas.height;
+      const scale = Math.min(this.canvas.width, this.canvas.height) / 2500;
+      this.routeSelectionHandler({
+        x: this.currentMapPlayerWorld.x + (x - this.canvas.width / 2) / scale,
+        z: this.currentMapPlayerWorld.z + (y - this.canvas.height / 2) / scale,
+      });
+    });
+  }
+
+  setRouteSelectionHandler(handler) {
+    this.routeSelectionHandler = handler;
   }
 
   update({
@@ -29,49 +50,74 @@ export class HudController {
     origin,
     playerWorld,
     playerLatLon,
-    targetWorld,
+    routeTarget,
     landRings,
-    stamina,
-    inWater,
-    oxygen,
+    cameraYaw,
+    gameState,
+    gpsWorld,
     isNight,
   }) {
     const distance = Math.hypot(
-      targetWorld.x - playerWorld.x,
-      targetWorld.z - playerWorld.z,
+      routeTarget.x - playerWorld.x,
+      routeTarget.z - playerWorld.z,
     );
+    const bearing = (Math.atan2(
+      routeTarget.x - playerWorld.x,
+      -(routeTarget.z - playerWorld.z),
+    ) * 180 / Math.PI + 360) % 360;
+    const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    const direction = directions[Math.round(bearing / 45) % directions.length];
     this.elements.city.textContent = city;
     this.elements.coordinates.textContent =
       `Lat ${playerLatLon.lat.toFixed(5)} · Lon ${playerLatLon.lon.toFixed(5)}`;
-    this.elements.distance.textContent = `${Math.round(distance)} m rimanenti`;
-    this.elements.healthFill.style.width = "100%";
-    this.elements.healthValue.textContent = "100";
-    this.elements.staminaFill.style.width = `${Math.round(stamina)}%`;
-    this.elements.staminaValue.textContent = String(Math.round(stamina));
-    this.elements.oxygenRow.hidden = !inWater;
-    this.elements.oxygenFill.style.width = `${Math.round(oxygen)}%`;
-    this.elements.oxygenValue.textContent = String(Math.round(oxygen));
+    this.elements.objectiveName.textContent = gameState.routeName;
+    this.elements.distance.textContent = distance < 1
+      ? "Destinazione raggiunta"
+      : `${direction} · ${Math.round(distance)} m`;
+    this.elements.healthFill.style.width = `${Math.round(gameState.health)}%`;
+    this.elements.healthValue.textContent = String(Math.round(gameState.health));
+    this.elements.energyFill.style.width = `${Math.round(gameState.energy)}%`;
+    this.elements.energyValue.textContent = String(Math.round(gameState.energy));
+    this.elements.oxygenRow.hidden = !gameState.inWater;
+    this.elements.oxygenFill.style.width = `${Math.round(gameState.oxygen)}%`;
+    this.elements.oxygenValue.textContent = String(Math.round(gameState.oxygen));
+    this.elements.cash.textContent = formatEuro(gameState.cash);
+    this.elements.bank.textContent = formatEuro(gameState.bank);
+    const wantedLevel = Math.round(gameState.wantedLevel);
+    this.elements.stars.textContent = "★".repeat(wantedLevel) + "☆".repeat(6 - wantedLevel);
+    this.elements.stars.setAttribute("aria-label", `Ricercato: ${wantedLevel} stelle`);
     this.elements.theme.textContent = isNight ? "NOTTE" : "GIORNO";
 
     const geoPlayer = latLonToWorld(playerLatLon.lat, playerLatLon.lon, origin);
-    this.drawMap({ cityId, playerWorld: geoPlayer, targetWorld, landRings });
+    this.currentMapPlayerWorld = geoPlayer;
+    this.drawMap({
+      cityId,
+      playerWorld: geoPlayer,
+      routeTarget,
+      landRings,
+      cameraYaw,
+      gpsWorld,
+      isNight,
+    });
   }
 
-  drawMap({ cityId, playerWorld, targetWorld, landRings }) {
+  drawMap({ cityId, playerWorld, routeTarget, landRings, cameraYaw, gpsWorld, isNight }) {
     const { width, height } = this.canvas;
     const context = this.context;
     const centerX = width / 2;
     const centerY = height / 2;
     const scale = Math.min(width, height) / 2500;
     context.clearRect(0, 0, width, height);
-    context.fillStyle = cityId === "venezia" || cityId === "napoli" ? "#164f62" : "#27392f";
+    context.fillStyle = isNight
+      ? cityId === "venezia" || cityId === "napoli" ? "#102a3c" : "#18291f"
+      : cityId === "venezia" || cityId === "napoli" ? "#164f62" : "#27392f";
     context.fillRect(0, 0, width, height);
 
     context.save();
     context.translate(centerX, centerY);
     context.scale(scale, scale);
-    context.fillStyle = "#788866";
-    context.strokeStyle = "#b1bd90";
+    context.fillStyle = isNight ? "#3d5140" : "#788866";
+    context.strokeStyle = isNight ? "#71816b" : "#b1bd90";
     context.lineWidth = 4;
     context.beginPath();
     for (const ring of landRings) {
@@ -86,25 +132,51 @@ export class HudController {
 
     context.beginPath();
     context.moveTo(0, 0);
-    context.lineTo(targetWorld.x - playerWorld.x, targetWorld.z - playerWorld.z);
-    context.strokeStyle = "#65e6cc";
+    context.lineTo(routeTarget.x - playerWorld.x, routeTarget.z - playerWorld.z);
+    context.strokeStyle = isNight ? "#77f0dd" : "#65e6cc";
     context.lineWidth = 9;
     context.setLineDash([20, 12]);
     context.stroke();
     context.setLineDash([]);
 
     context.beginPath();
-    context.arc(targetWorld.x - playerWorld.x, targetWorld.z - playerWorld.z, 32, 0, Math.PI * 2);
+    context.arc(routeTarget.x - playerWorld.x, routeTarget.z - playerWorld.z, 32, 0, Math.PI * 2);
     context.fillStyle = "#ffc85c";
     context.fill();
+    context.restore();
+
+    if (gpsWorld) {
+      const gpsX = centerX + (gpsWorld.x - playerWorld.x) * scale;
+      const gpsY = centerY + (gpsWorld.z - playerWorld.z) * scale;
+      if (gpsX >= 0 && gpsX <= width && gpsY >= 0 && gpsY <= height) {
+        context.beginPath();
+        context.arc(gpsX, gpsY, 7, 0, Math.PI * 2);
+        context.fillStyle = "#ff8c57";
+        context.fill();
+        context.strokeStyle = "#fff4e8";
+        context.lineWidth = 2;
+        context.stroke();
+      }
+    }
+
+    context.save();
+    context.translate(centerX, centerY);
+    context.rotate(cameraYaw);
     context.beginPath();
-    context.arc(0, 0, 38, 0, Math.PI * 2);
+    context.moveTo(0, -17);
+    context.lineTo(11, 12);
+    context.lineTo(0, 7);
+    context.lineTo(-11, 12);
+    context.closePath();
     context.fillStyle = "#f4fff5";
     context.strokeStyle = "#164f62";
-    context.lineWidth = 7;
+    context.lineWidth = 2;
     context.fill();
     context.stroke();
     context.restore();
+    context.fillStyle = isNight ? "#eef3e3" : "#24352f";
+    context.font = "bold 13px sans-serif";
+    context.fillText("N", width - 15, 15);
   }
 
   showToast(message) {

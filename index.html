@@ -87,9 +87,19 @@
       .clue { padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; color: #82938d; font-size: 10px; }
       .account-line { margin: 3px 0; font-size: 12px; }
       .account-line strong { color: var(--accent); font-variant-numeric: tabular-nums; }
-      .minimap-panel { position: absolute; left: 14px; bottom: 14px; width: 174px; padding: 8px; }
+      .minimap-panel { position: absolute; left: 14px; bottom: 14px; width: 174px; padding: 8px; pointer-events: auto; }
       #minimap { display: block; width: 156px; height: 118px; border-radius: 8px; }
       .map-caption { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 10px; }
+      #gps-button {
+        padding: 2px 4px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: #182729;
+        color: var(--muted);
+        font-size: 9px;
+        cursor: pointer;
+      }
+      #gps-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
       #coordinates {
         position: absolute;
         bottom: max(18px, env(safe-area-inset-bottom));
@@ -217,8 +227,7 @@
       <section class="stats panel" aria-label="Stato del personaggio">
         <h2 class="panel-title">Stato</h2>
         <div class="meter"><span>Salute</span><div class="meter-track"><div id="health-fill" class="meter-fill"></div></div><span id="health-value" class="meter-value">100</span></div>
-        <div class="meter"><span>Resistenza</span><div class="meter-track"><div id="stamina-fill" class="meter-fill"></div></div><span id="stamina-value" class="meter-value">100</span></div>
-        <div class="meter"><span>Focus</span><div class="meter-track"><div id="focus-fill" class="meter-fill"></div></div><span id="focus-value" class="meter-value">100</span></div>
+        <div class="meter"><span>Energia</span><div class="meter-track"><div id="energy-fill" class="meter-fill"></div></div><span id="energy-value" class="meter-value">100</span></div>
         <div id="oxygen-row" class="meter" hidden><span>Ossigeno</span><div class="meter-track"><div id="oxygen-fill" class="meter-fill"></div></div><span id="oxygen-value" class="meter-value">100</span></div>
         <div id="objective"><small>Obiettivo attivo</small><span id="objective-name">Esplora la città</span><small id="objective-distance">—</small></div>
       </section>
@@ -239,12 +248,12 @@
       </section>
 
       <section class="minimap-panel panel" aria-label="Minimappa">
-        <canvas id="minimap" width="312" height="236" aria-label="Minimappa 2D"></canvas>
-        <div class="map-caption"><span id="map-city">Roma</span><span id="time-theme">GIORNO</span></div>
+        <canvas id="minimap" width="312" height="236" aria-label="Minimappa 2D: tocca o clicca per impostare la rotta" title="Tocca o clicca per impostare una destinazione"></canvas>
+        <div class="map-caption"><span id="map-city">Roma</span><button id="gps-button" type="button" aria-label="Attiva GPS del dispositivo" aria-pressed="false">GPS</button><span id="time-theme">GIORNO</span></div>
       </section>
       <output id="coordinates" class="panel" aria-live="off">Lat — · Lon —</output>
       <div id="toast" class="panel" role="status" aria-live="polite"></div>
-      <div id="status">Prototipo · GPS non collegato</div>
+      <div id="status">GPS dispositivo non attivo</div>
 
       <section class="touch-controls" aria-label="Controlli touch">
         <div id="move-stick" class="stick" role="application" aria-label="Joystick movimento"><span class="stick-knob"></span></div>

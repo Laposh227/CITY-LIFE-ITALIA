@@ -18,22 +18,32 @@ deve poter caricare il modulo Three.js dal CDN e supportare WebGL.
 - **Gamepad:** levette analogiche, pulsante principale per saltare e pulsante
   inferiore per correre.
 
-## Stato della prima micro-fase
+## Stato della seconda micro-fase
 
 Roma, Milano, Venezia, Napoli e Cortina d'Ampezzo hanno preset selezionabili.
 Il personaggio si muove su un terreno non suddiviso in tile; i preset costieri
 usano un unico piano d'acqua e sagome di terra schematiche. Coordinate, player,
-obiettivo e minimappa usano la stessa conversione latitudine/longitudine ↔ metri
-locali.
+rotta e minimappa usano la stessa conversione latitudine/longitudine ↔ metri
+locali. Tocca o clicca la minimappa per impostare una destinazione; freccia,
+orientamento, direzione cardinale e distanza residua si aggiornano mentre ti
+muovi. Il tema diurno/notturno cambia anche i colori della mappa.
 
-Le sagome non sono ancora dati cartografici ufficiali e non rappresentano
-fedelmente coste, fiumi, isole o strade. GPS del dispositivo, edifici,
-veicoli, combattimento, inventario, polizia, economia, ossigeno e relative
-interazioni sono ancora da implementare; gli indicatori HUD sono solo
-segnaposto e non simulano quei sistemi.
+Il pulsante GPS chiede il permesso del browser e, quando disponibile, mostra
+sulla minimappa la posizione reale del dispositivo; il GPS non sposta il
+personaggio. Geolocalizzazione richiede un'origine sicura (HTTPS o localhost).
+Energia, salute e ossigeno sono dati di sessione: correre consuma energia,
+l'ossigeno si consuma in acqua e la salute cala quando finisce. Denaro e stelle
+sono collegati allo stato, ma partono da zero e non hanno ancora fonti o eventi
+di gioco.
+
+Le sagome non sono dati cartografici ufficiali e non rappresentano fedelmente
+coste, fiumi, isole o strade. Edifici, veicoli, combattimento, inventario,
+polizia e progressione economica restano da implementare.
 
 ## Verifica manuale
 
-Prova il selettore delle cinque città, movimento e rotazione della visuale su
-desktop; poi verifica i due joystick multi-touch, il salto e la corsa su Chrome
-Android. Controlla anche ridimensionamento, coordinate e minimappa.
+Prova il selettore città, movimento, rotta cliccando la minimappa e rotazione
+della visuale su Chrome desktop. Su Chrome Android verifica i joystick
+multi-touch, salto, corsa e, dopo aver concesso il permesso, il marker GPS.
+Controlla coordinate, distanza, cambio tema e ossigeno entrando in acqua a
+Venezia o Napoli.

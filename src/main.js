@@ -12,6 +12,7 @@ import { TouchControls } from "./ui/touchControls.js";
 
 const canvas = document.querySelector("#game-canvas");
 const citySelect = document.querySelector("#city-select");
+const gpsButton = document.querySelector("#gps-button");
 const hud = new HudController();
 const touch = new TouchControls();
 const scene = new THREE.Scene();
@@ -45,8 +46,19 @@ const cameraController = new CameraController(camera, player);
 let cityId = citySelect.value;
 let city = getCityPreset(cityId);
 let terrain = null;
-let stamina = 100;
-let oxygen = 100;
+let routeTarget = { ...city.objective };
+let gpsWatchId = null;
+let gpsFix = null;
+const gameState = {
+  health: 100,
+  energy: 100,
+  oxygen: 100,
+  inWater: false,
+  cash: 0,
+  bank: 0,
+  wantedLevel: 0,
+  routeName: `Raggiungi il punto ${city.name}`,
+};
 let verticalVelocity = 0;
 let grounded = true;
 let jumpQueued = false;
@@ -89,6 +101,8 @@ function setCity(nextCityId) {
   terrain = createCityTerrain(THREE, cityId);
   scene.add(terrain);
   player.position.set(0, 0, 0);
+  routeTarget = { ...city.objective };
+  gameState.routeName = `Raggiungi il punto ${city.name}`;
   cameraController.reset();
   document.querySelector("#objective-name").textContent = `Raggiungi il punto ${city.name}`;
   citySelect.value = cityId;
@@ -96,7 +110,8 @@ function setCity(nextCityId) {
 }
 
 function moveAllowed(x, z) {
-  return isLandAtWorldPoint(x, z, cityId);
+  if (isLandAtWorldPoint(x, z, cityId)) return true;
+  return city.hasWater && Math.abs(x) <= 1450 && Math.abs(z) <= 1450;
 }
 
 function getKeyboardInput() {
@@ -160,12 +175,20 @@ function update(deltaSeconds) {
   const sprinting = keyboard.sprint || gamepad.sprint || touch.sprinting;
   const cameraX = touch.look.x || gamepad.lookX;
   const cameraY = touch.look.y || gamepad.lookY;
+  const previousX = player.position.x;
+  const previousZ = player.position.z;
   cameraController.rotate(cameraX, cameraY, deltaSeconds);
-  cameraController.update(deltaSeconds, moveX, moveY, sprinting && stamina > 0, moveAllowed);
+  cameraController.update(deltaSeconds, moveX, moveY, sprinting && gameState.energy > 0, moveAllowed);
 
-  const moving = Math.hypot(moveX, moveY) > 0.1;
-  if (sprinting && moving && stamina > 0) stamina = Math.max(0, stamina - 23 * deltaSeconds);
-  else stamina = Math.min(100, stamina + 15 * deltaSeconds);
+  const moving = Math.hypot(
+    player.position.x - previousX,
+    player.position.z - previousZ,
+  ) > 0.001;
+  if (sprinting && moving && gameState.energy > 0) {
+    gameState.energy = Math.max(0, gameState.energy - 23 * deltaSeconds);
+  } else {
+    gameState.energy = Math.min(100, gameState.energy + 15 * deltaSeconds);
+  }
 
   if (jumpQueued || gamepad.jump || touch.consumePress("jump")) {
     if (grounded) {
@@ -178,32 +201,51 @@ function update(deltaSeconds) {
   if (touch.consumePress("vehicle") || gamepad.vehicle) showUnavailableAction("vehicle");
   for (const action of ["accelerate", "brake", "horn"]) touch.consumePress(action);
 
-  verticalVelocity -= 12 * deltaSeconds;
-  player.position.y += verticalVelocity * deltaSeconds;
-  if (player.position.y <= 0) {
-    player.position.y = 0;
+  gameState.inWater = city.hasWater
+    && !isLandAtWorldPoint(player.position.x, player.position.z, cityId);
+  if (gameState.inWater) {
+    player.position.y = 0.35;
     verticalVelocity = 0;
     grounded = true;
+    gameState.oxygen = Math.max(0, gameState.oxygen - 7 * deltaSeconds);
+  } else {
+    verticalVelocity -= 12 * deltaSeconds;
+    player.position.y += verticalVelocity * deltaSeconds;
+    if (player.position.y <= 0) {
+      player.position.y = 0;
+      verticalVelocity = 0;
+      grounded = true;
+    }
+    gameState.oxygen = Math.min(100, gameState.oxygen + 24 * deltaSeconds);
   }
 
-  const inWater = city.hasWater && !moveAllowed(player.position.x, player.position.z);
-  if (inWater) oxygen = Math.max(0, oxygen - 7 * deltaSeconds);
-  else oxygen = Math.min(100, oxygen + 24 * deltaSeconds);
+  if (gameState.inWater && gameState.oxygen === 0) {
+    gameState.health = Math.max(0, gameState.health - 8 * deltaSeconds);
+  }
+  if (gameState.health === 0) {
+    player.position.set(0, 0, 0);
+    gameState.health = 100;
+    gameState.energy = Math.max(50, gameState.energy);
+    gameState.oxygen = 100;
+    gameState.inWater = false;
+    hud.showToast("Sei tornato al punto di partenza.");
+  }
 
+  gameState.cash = Math.min(20_000, Math.max(0, gameState.cash));
+  gameState.bank = Math.max(0, gameState.bank);
+  gameState.wantedLevel = Math.min(6, Math.max(0, gameState.wantedLevel));
   const playerLatLon = worldToLatLon(player.position.x, player.position.z, city.origin);
-  const targetLatLon = worldToLatLon(city.objective.x, city.objective.z, city.origin);
-  const targetWorld = latLonToWorld(targetLatLon.lat, targetLatLon.lon, city.origin);
   hud.update({
     city: city.name,
     cityId,
     origin: city.origin,
     playerWorld: player.position,
     playerLatLon,
-    targetWorld,
+    routeTarget,
     landRings: city.land,
-    stamina,
-    inWater,
-    oxygen,
+    cameraYaw: cameraController.yaw,
+    gameState,
+    gpsWorld: gpsFix ? latLonToWorld(gpsFix.lat, gpsFix.lon, city.origin) : null,
     isNight,
   });
 }
@@ -254,6 +296,59 @@ document.addEventListener("mouseup", () => {
 });
 
 citySelect.addEventListener("change", () => setCity(citySelect.value));
+
+hud.setRouteSelectionHandler((target) => {
+  routeTarget = target;
+  gameState.routeName = "Destinazione sulla mappa";
+  if (terrain?.userData.routeMarker) {
+    terrain.userData.routeMarker.position.set(target.x, 1.25, target.z);
+  }
+  hud.showToast("Rotta aggiornata");
+});
+
+gpsButton.addEventListener("click", () => {
+  if (gpsWatchId !== null) {
+    navigator.geolocation.clearWatch(gpsWatchId);
+    gpsWatchId = null;
+    gpsFix = null;
+    gpsButton.setAttribute("aria-pressed", "false");
+    gpsButton.setAttribute("aria-label", "Attiva GPS del dispositivo");
+    document.querySelector("#status").textContent = "GPS dispositivo non attivo";
+    return;
+  }
+  if (!navigator.geolocation) {
+    hud.showToast("Questo browser non supporta la geolocalizzazione.");
+    return;
+  }
+
+  gpsButton.setAttribute("aria-pressed", "true");
+  gpsButton.setAttribute("aria-label", "Disattiva GPS del dispositivo");
+  document.querySelector("#status").textContent = "In attesa del GPS…";
+  gpsWatchId = navigator.geolocation.watchPosition((position) => {
+    gpsFix = {
+      lat: position.coords.latitude,
+      lon: position.coords.longitude,
+    };
+    document.querySelector("#status").textContent =
+      `GPS attivo · ±${Math.round(position.coords.accuracy)} m`;
+  }, (error) => {
+    navigator.geolocation.clearWatch(gpsWatchId);
+    gpsWatchId = null;
+    gpsFix = null;
+    gpsButton.setAttribute("aria-pressed", "false");
+    gpsButton.setAttribute("aria-label", "Attiva GPS del dispositivo");
+    document.querySelector("#status").textContent = "GPS non disponibile";
+    hud.showToast(`GPS: ${error.message}`);
+  }, {
+    enableHighAccuracy: false,
+    maximumAge: 5000,
+    timeout: 15000,
+  });
+});
+
+window.addEventListener("pagehide", () => {
+  if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+});
 
 function animate() {
   const deltaSeconds = Math.min(clock.getDelta(), 0.05);
