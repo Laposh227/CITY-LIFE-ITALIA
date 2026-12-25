@@ -88,7 +88,21 @@
       .account-line { margin: 3px 0; font-size: 12px; }
       .account-line strong { color: var(--accent); font-variant-numeric: tabular-nums; }
       .minimap-panel { position: absolute; left: 14px; bottom: 14px; width: 174px; padding: 8px; pointer-events: auto; }
+      .minimap-wrap { position: relative; }
       #minimap { display: block; width: 156px; height: 118px; border-radius: 8px; }
+      #map-alert {
+        position: absolute;
+        top: 5px;
+        left: 5px;
+        padding: 3px 5px;
+        border: 1px solid rgb(255 203 104 / 65%);
+        border-radius: 6px;
+        background: rgb(35 31 23 / 88%);
+        color: #ffd17a;
+        font-size: 8px;
+        pointer-events: none;
+      }
+      #map-alert[hidden] { display: none; }
       .map-caption { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 10px; }
       #gps-button {
         padding: 2px 4px;
@@ -125,6 +139,31 @@
       }
       #toast.visible { opacity: 1; }
       #status { position: absolute; right: 14px; bottom: 14px; color: var(--muted); font-size: 10px; }
+      .news-panel {
+        position: absolute;
+        right: 14px;
+        bottom: 40px;
+        width: 250px;
+        padding: 8px;
+        pointer-events: auto;
+      }
+      .news-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .news-header h2 { margin: 0; font-size: 11px; letter-spacing: .04em; }
+      .news-toggle, .news-nav button {
+        padding: 3px 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #182729;
+        color: var(--muted);
+        font-size: 9px;
+      }
+      .news-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+      #news-meta { margin: 5px 0 2px; color: #ffd17a; font-size: 9px; }
+      #news-title { min-height: 16px; margin: 0; overflow: hidden; color: #eef2e8; font-size: 10px; line-height: 1.25; text-overflow: ellipsis; }
+      .news-nav { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+      #news-count { flex: 1; color: var(--muted); font-size: 9px; text-align: center; }
+      #news-go { padding: 4px 7px; border: 1px solid rgb(141 224 162 / 45%); border-radius: 6px; background: #20372d; color: #c7f1ce; font-size: 9px; }
+      .news-nav button:disabled, #news-go:disabled { opacity: .45; }
 
       .touch-controls { display: none; }
       @media (pointer: coarse), (max-width: 760px) {
@@ -172,7 +211,7 @@
         .touch-actions {
           position: absolute;
           right: max(14px, env(safe-area-inset-right));
-          bottom: max(164px, calc(env(safe-area-inset-bottom) + 150px));
+          bottom: max(140px, calc(env(safe-area-inset-bottom) + 126px));
           display: grid;
           grid-template-columns: repeat(2, 52px);
           gap: 6px;
@@ -189,12 +228,34 @@
         }
         .action-button:disabled { color: #83918c; opacity: .65; }
         .action-button:active { border-color: var(--accent); background: #29423b; }
+        .news-panel {
+          right: max(8px, env(safe-area-inset-right));
+          bottom: calc(max(140px, env(safe-area-inset-bottom) + 126px) + 194px);
+          width: min(190px, 48vw);
+          padding: 6px;
+        }
+        .news-header h2 { font-size: 10px; }
+        #news-meta { margin: 3px 0 1px; font-size: 8px; }
+        #news-title { min-height: 13px; font-size: 9px; white-space: nowrap; }
+        .news-nav { margin-top: 3px; }
+        #news-go { padding: 3px 5px; }
       }
       @media (max-height: 560px) and (pointer: coarse) {
         .stats, .account { top: 58px; }
         .minimap-panel { display: none; }
         #coordinates { bottom: 136px; }
         .touch-actions { bottom: 140px; }
+        .news-panel { bottom: 335px; }
+      }
+      @media (max-height: 560px) and (pointer: coarse) and (min-width: 600px) {
+        .news-panel {
+          top: 58px;
+          right: auto;
+          bottom: auto;
+          left: 50%;
+          width: min(190px, 30vw);
+          transform: translateX(-50%);
+        }
       }
       @media (max-width: 380px) {
         .topbar { gap: 8px; padding: 7px 9px; }
@@ -249,9 +310,26 @@
       </section>
 
       <section class="minimap-panel panel" aria-label="Minimappa">
-        <canvas id="minimap" width="312" height="236" aria-label="Minimappa 2D: tocca o clicca per impostare la rotta" title="Tocca o clicca per impostare una destinazione"></canvas>
+        <div class="minimap-wrap">
+          <canvas id="minimap" width="312" height="236" aria-label="Minimappa 2D: tocca o clicca per impostare la rotta" title="Tocca o clicca per impostare una destinazione"></canvas>
+          <span id="map-alert" hidden></span>
+        </div>
         <div class="map-caption"><span id="map-city">Roma</span><button id="gps-button" type="button" aria-label="Attiva GPS del dispositivo" aria-pressed="false">GPS</button><span id="time-theme">GIORNO</span></div>
       </section>
+      <aside class="news-panel panel" aria-label="Notizie attive">
+        <div class="news-header">
+          <h2>Notizie attive</h2>
+          <button id="live-feed-toggle" class="news-toggle" type="button" aria-pressed="false">Live OFF</button>
+        </div>
+        <p id="news-meta">Feed disattivato</p>
+        <p id="news-title" aria-live="polite">Attiva il feed per ricevere avvisi.</p>
+        <div class="news-nav">
+          <button id="news-previous" type="button" aria-label="Notizia precedente" disabled>‹</button>
+          <span id="news-count">—</span>
+          <button id="news-next" type="button" aria-label="Notizia successiva" disabled>›</button>
+          <button id="news-go" type="button" disabled>Vai al luogo</button>
+        </div>
+      </aside>
       <output id="coordinates" class="panel" aria-live="off">Lat — · Lon —</output>
       <div id="toast" class="panel" role="status" aria-live="polite"></div>
       <div id="status">GPS dispositivo non attivo</div>

@@ -23,10 +23,31 @@ export class HudController {
       bank: document.querySelector("#bank-value"),
       stars: document.querySelector("#stars"),
       toast: document.querySelector("#toast"),
+      liveFeedToggle: document.querySelector("#live-feed-toggle"),
+      newsMeta: document.querySelector("#news-meta"),
+      newsTitle: document.querySelector("#news-title"),
+      newsCount: document.querySelector("#news-count"),
+      newsGo: document.querySelector("#news-go"),
+      newsPrevious: document.querySelector("#news-previous"),
+      newsNext: document.querySelector("#news-next"),
+      mapAlert: document.querySelector("#map-alert"),
     };
     this.toastTimeout = 0;
     this.routeSelectionHandler = null;
+    this.liveEventsHandler = null;
+    this.newsGoHandler = null;
+    this.newsEvents = [];
+    this.newsIndex = 0;
+    this.newsCityId = null;
+    this.newsEnabled = false;
     this.currentMapPlayerWorld = { x: 0, z: 0 };
+    this.elements.liveFeedToggle.addEventListener("click", () => this.liveEventsHandler?.());
+    this.elements.newsGo.addEventListener("click", () => {
+      const event = this.newsEvents[this.newsIndex];
+      if (event) this.newsGoHandler?.(event);
+    });
+    this.elements.newsPrevious.addEventListener("click", () => this.shiftNews(-1));
+    this.elements.newsNext.addEventListener("click", () => this.shiftNews(1));
     this.canvas.addEventListener("click", (event) => {
       if (!this.routeSelectionHandler) return;
       const bounds = this.canvas.getBoundingClientRect();
@@ -44,6 +65,69 @@ export class HudController {
     this.routeSelectionHandler = handler;
   }
 
+  setLiveEventsHandlers(toggleHandler, goHandler) {
+    this.liveEventsHandler = toggleHandler;
+    this.newsGoHandler = goHandler;
+  }
+
+  renderLiveEvents(events, cityId, enabled, status) {
+    const currentId = this.newsEvents[this.newsIndex]?.id;
+    this.newsEvents = events.filter((event) => event.cityId === cityId);
+    this.newsCityId = cityId;
+    this.newsEnabled = enabled;
+    const preservedIndex = this.newsEvents.findIndex((event) => event.id === currentId);
+    this.newsIndex = preservedIndex >= 0
+      ? preservedIndex
+      : Math.min(this.newsIndex, Math.max(0, this.newsEvents.length - 1));
+    this.elements.liveFeedToggle.textContent = enabled ? "Feed ON" : "Feed OFF";
+    this.elements.liveFeedToggle.setAttribute("aria-pressed", String(enabled));
+    this.elements.liveFeedToggle.title = status;
+    this.elements.liveFeedToggle.setAttribute("aria-label", `${enabled ? "Disattiva" : "Attiva"} feed notizie`);
+    const event = this.newsEvents[this.newsIndex];
+    if (!event) {
+      this.elements.newsMeta.textContent = enabled ? "Nessun avviso in questa città" : "Feed disattivato";
+      this.elements.newsTitle.textContent = enabled ? status : "Attiva il feed per ricevere avvisi.";
+      this.elements.newsCount.textContent = "—";
+    } else {
+      const cityNames = {
+        roma: "Roma",
+        milano: "Milano",
+        venezia: "Venezia",
+        napoli: "Napoli",
+        cortina: "Cortina",
+      };
+      const categoryNames = {
+        fire: "INCENDIO",
+        avalanche: "VALANGA",
+        landslide: "FRANA",
+        weather: "METEO",
+        accident: "VIABILITÀ",
+      };
+      this.elements.newsMeta.textContent =
+        `${event.simulated ? "SIMULAZIONE" : "LIVE"} · ${categoryNames[event.type]} · ${cityNames[cityId]}`;
+      this.elements.newsTitle.textContent = event.title;
+      this.elements.newsCount.textContent = `${this.newsIndex + 1}/${this.newsEvents.length}`;
+    }
+    this.elements.newsGo.disabled = !event;
+    this.elements.newsPrevious.disabled = this.newsEvents.length < 2;
+    this.elements.newsNext.disabled = this.newsEvents.length < 2;
+    this.elements.mapAlert.hidden = this.newsEvents.length === 0;
+    this.elements.mapAlert.textContent = this.newsEvents.length
+      ? `! ${this.newsEvents.length} AVVISI`
+      : "";
+  }
+
+  shiftNews(direction) {
+    if (this.newsEvents.length < 2) return;
+    this.newsIndex = (this.newsIndex + direction + this.newsEvents.length) % this.newsEvents.length;
+    this.renderLiveEvents(
+      this.newsEvents,
+      this.newsCityId,
+      this.newsEnabled,
+      this.elements.liveFeedToggle.title,
+    );
+  }
+
   update({
     city,
     cityId,
@@ -56,6 +140,8 @@ export class HudController {
     gameState,
     gpsWorld,
     isNight,
+    activeEvents = [],
+    routeName = gameState.routeName,
   }) {
     const distance = Math.hypot(
       routeTarget.x - playerWorld.x,
@@ -70,7 +156,7 @@ export class HudController {
     this.elements.city.textContent = city;
     this.elements.coordinates.textContent =
       `Lat ${playerLatLon.lat.toFixed(5)} · Lon ${playerLatLon.lon.toFixed(5)}`;
-    this.elements.objectiveName.textContent = gameState.routeName;
+    this.elements.objectiveName.textContent = routeName;
     this.elements.distance.textContent = distance < 1
       ? "Destinazione raggiunta"
       : `${direction} · ${Math.round(distance)} m`;
@@ -98,10 +184,11 @@ export class HudController {
       cameraYaw,
       gpsWorld,
       isNight,
+      activeEvents,
     });
   }
 
-  drawMap({ cityId, playerWorld, routeTarget, landRings, cameraYaw, gpsWorld, isNight }) {
+  drawMap({ cityId, playerWorld, routeTarget, landRings, cameraYaw, gpsWorld, isNight, activeEvents }) {
     const { width, height } = this.canvas;
     const context = this.context;
     const centerX = width / 2;
@@ -169,6 +256,26 @@ export class HudController {
         context.lineWidth = 2;
         context.stroke();
       }
+    }
+
+    const eventColors = {
+      fire: "#ff7043",
+      avalanche: "#e5eff0",
+      landslide: "#c7a47d",
+      weather: "#e8ce6a",
+      accident: "#ff6262",
+    };
+    for (const event of activeEvents) {
+      const eventX = centerX + (event.world.x - playerWorld.x) * scale;
+      const eventY = centerY + (event.world.z - playerWorld.z) * scale;
+      if (eventX < 0 || eventX > width || eventY < 0 || eventY > height) continue;
+      context.beginPath();
+      context.arc(eventX, eventY, 7, 0, Math.PI * 2);
+      context.fillStyle = eventColors[event.type] || "#ffd17a";
+      context.fill();
+      context.strokeStyle = "#14201f";
+      context.lineWidth = 2;
+      context.stroke();
     }
 
     context.save();

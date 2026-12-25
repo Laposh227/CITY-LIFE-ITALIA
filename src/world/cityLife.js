@@ -61,7 +61,10 @@ function sampleRoute(route, distance) {
 
 function updateInstances(agents, route, deltaSeconds, speedMultiplier, dummy) {
   for (const agent of agents) {
-    agent.distance = (agent.distance + agent.speed * speedMultiplier * deltaSeconds) % agent.routeLength;
+    const multiplier = typeof speedMultiplier === "function"
+      ? speedMultiplier(agent.position)
+      : speedMultiplier;
+    agent.distance = (agent.distance + agent.speed * multiplier * deltaSeconds) % agent.routeLength;
     const position = sampleRoute(route, agent.distance);
     dummy.position.set(position.x, agent.height, position.z);
     dummy.rotation.set(0, position.heading, 0);
@@ -150,9 +153,19 @@ export function createCityLife(THREE, cityId) {
   };
 }
 
-export function updateCityLife(cityLife, deltaSeconds) {
+export function updateCityLife(cityLife, deltaSeconds, events = []) {
   const route = ROUTES[cityLife.cityId];
-  updateInstances(cityLife.traffic.agents, route.cars, deltaSeconds, 1, cityLife.dummy);
+  updateInstances(cityLife.traffic.agents, route.cars, deltaSeconds, (position) => {
+    let multiplier = 1;
+    for (const event of events) {
+      const distance = Math.hypot(position.x - event.world.x, position.z - event.world.z);
+      if (event.blocksRoad && distance < 28) multiplier = Math.min(multiplier, 0.12);
+      else if (event.type === "accident" && distance < 80) multiplier = Math.min(multiplier, 0.35);
+      else if (event.type === "fire" && distance < 110) multiplier = Math.min(multiplier, 0.55);
+      else if (event.type === "weather" && distance < 100) multiplier = Math.min(multiplier, 0.72);
+    }
+    return multiplier;
+  }, cityLife.dummy);
   updateInstances(cityLife.pedestrians.agents, route.pedestrians, deltaSeconds, 1, cityLife.dummy);
   cityLife.traffic.body.instanceMatrix.needsUpdate = true;
   cityLife.traffic.cabin.instanceMatrix.needsUpdate = true;

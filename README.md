@@ -71,3 +71,43 @@ vengano coperti dai nuovi elementi.
 Verifica inoltre ingresso/uscita dall'auto con E e pulsante touch, accelerazione,
 frenata, sterzo e clacson; controlla gli urti contro edifici e traffico e che
 le stelle HUD aumentino senza bloccare i controlli o il GPS.
+
+## Quinta micro-fase: Eventi Reali / Live News
+
+Il feed è disattivato all'avvio e si abilita dal riquadro **Notizie attive**.
+Senza endpoint configurato mostra scenari dimostrativi esplicitamente etichettati
+**SIMULAZIONE**: non sono notizie reali. Gli avvisi sono distribuiti sui cinque
+preset; incendi, meteo, incidenti e blocchi alpini aggiornano minimappa, traffico,
+ostacoli e rotta. Non vengono mostrate rappresentazioni di vittime.
+
+Per collegare una fonte JSON, aggiungi
+`?liveEventsUrl=https%3A%2F%2Fexample.org%2Fevents.json` all'URL del gioco.
+L'endpoint deve consentire CORS e restituire un array o un oggetto
+`{ "events": [...] }`, con eventi di forma:
+
+```json
+{
+  "id": "avviso-123",
+  "cityId": "cortina",
+  "type": "avalanche",
+  "lat": 46.54,
+  "lon": 12.14,
+  "title": "Strada chiusa per rischio valanghe",
+  "expiresAt": "2030-01-01T12:00:00Z"
+}
+```
+
+`cityId` deve essere `roma`, `milano`, `venezia`, `napoli` o `cortina`;
+`type` può essere `fire`, `avalanche`, `landslide`, `weather` o `accident`.
+Le coordinate devono ricadere nell'area giocabile del preset. `title` ed
+`expiresAt` sono facoltativi; le scadenze sono date ISO 8601. La lettura avviene
+ogni cinque minuti, non nel ciclo di rendering. Errori di rete, CORS, risposta
+non valida o assenza di eventi attivano scenari sintetici (che restano indicati
+come simulati). Un sito HTTPS richiede anche un endpoint HTTPS. Non sono inclusi
+provider, chiavi API o garanzie di accuratezza/aggiornamento del feed.
+
+Su Chrome desktop e Android prova il toggle, la navigazione tra avvisi e **Vai
+al luogo**; verifica marker sulla minimappa, deviazione/collisione con un blocco
+in Cortina, traffico rallentato e messaggi con feed online e offline. Controlla
+che il riquadro notizie non copra joystick o azioni touch. La scena completa
+richiede accesso al CDN Three.js e WebGL.

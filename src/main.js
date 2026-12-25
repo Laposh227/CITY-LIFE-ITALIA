@@ -14,6 +14,12 @@ import {
   getCityLifeCollision,
   updateCityLife,
 } from "./world/cityLife.js";
+import {
+  findLiveEventRoadblock,
+  LiveEventsService,
+  resolveLiveEventDetour,
+} from "./world/liveEvents.js";
+import { LiveEventVisuals } from "./world/liveEventVisuals.js";
 
 const canvas = document.querySelector("#game-canvas");
 const citySelect = document.querySelector("#city-select");
@@ -65,6 +71,11 @@ let terrain = null;
 let routeTarget = { ...city.objective };
 let gpsWatchId = null;
 let gpsFix = null;
+let liveEvents = [];
+let cityEvents = [];
+let liveEventStatus = "Feed disattivato";
+let liveEventVisuals = null;
+let liveEventsService = null;
 const gameState = {
   health: 100,
   energy: 100,
@@ -182,11 +193,48 @@ function canOccupy(x, z, radius) {
   const inCoastalWater = city.hasWater && Math.abs(x) <= 1450 && Math.abs(z) <= 1450;
   if (!onLand && !inCoastalWater) return false;
   if (onLand && collidesWithBuildings(x, z, radius)) return false;
+  if (findLiveEventRoadblock(x, z, radius, cityEvents)) return false;
   if (!vehicle.active && Math.hypot(x - vehicle.position.x, z - vehicle.position.z) < radius + 2.4) {
     return false;
   }
   return true;
 }
+
+function refreshLiveCityState() {
+  cityEvents = liveEvents.filter((event) => event.cityId === cityId);
+  hud.renderLiveEvents(
+    liveEvents,
+    cityId,
+    Boolean(liveEventsService?.enabled),
+    liveEventStatus,
+  );
+  if (liveEvents.length && !liveEventVisuals) {
+    liveEventVisuals = new LiveEventVisuals(THREE, scene);
+  }
+  liveEventVisuals?.setEvents(liveEvents, cityId);
+}
+
+function goToLiveEvent(event) {
+  if (event.cityId !== cityId) setCity(event.cityId);
+  routeTarget = { ...event.world };
+  gameState.routeName = `Vai al luogo · ${event.title}`;
+  hud.showToast(event.simulated ? "Avviso simulato · rotta impostata" : "Rotta verso l'avviso impostata");
+}
+
+liveEventsService = new LiveEventsService({
+  onUpdate: (events) => {
+    liveEvents = events;
+    refreshLiveCityState();
+  },
+  onStatus: (status) => {
+    liveEventStatus = status;
+    refreshLiveCityState();
+  },
+});
+hud.setLiveEventsHandlers(
+  () => { void liveEventsService.setEnabled(!liveEventsService.enabled); },
+  goToLiveEvent,
+);
 
 function setCity(nextCityId) {
   cityId = nextCityId;
@@ -227,6 +275,7 @@ function setCity(nextCityId) {
   cameraController.reset();
   document.querySelector("#objective-name").textContent = `Raggiungi il punto ${city.name}`;
   citySelect.value = cityId;
+  refreshLiveCityState();
   hud.showToast(`Sei a ${city.name}`);
 }
 
@@ -383,7 +432,8 @@ function update(deltaSeconds) {
     lightingCheck = 0;
   }
   wantedCooldown = Math.max(0, wantedCooldown - deltaSeconds);
-  updateCityLife(cityLife, deltaSeconds);
+  updateCityLife(cityLife, deltaSeconds, cityEvents);
+  liveEventVisuals?.update(deltaSeconds);
   const keyboard = getKeyboardInput();
   const gamepad = getGamepadInput();
   const moveX = combineAxis(keyboard, gamepad, touch.move.x, "x");
@@ -479,6 +529,11 @@ function update(deltaSeconds) {
   gameState.cash = Math.min(20_000, Math.max(0, gameState.cash));
   gameState.bank = Math.max(0, gameState.bank);
   gameState.wantedLevel = Math.min(6, Math.max(0, gameState.wantedLevel));
+  const detour = resolveLiveEventDetour(player.position, routeTarget, cityEvents);
+  const navigationTarget = detour || routeTarget;
+  if (terrain?.userData.routeMarker) {
+    terrain.userData.routeMarker.position.set(navigationTarget.x, 1.25, navigationTarget.z);
+  }
   const playerLatLon = worldToLatLon(player.position.x, player.position.z, city.origin);
   hud.update({
     city: city.name,
@@ -486,12 +541,14 @@ function update(deltaSeconds) {
     origin: city.origin,
     playerWorld: player.position,
     playerLatLon,
-    routeTarget,
+    routeTarget: navigationTarget,
     landRings: city.land,
     cameraYaw: cameraController.yaw,
     gameState,
     gpsWorld: gpsFix ? latLonToWorld(gpsFix.lat, gpsFix.lon, city.origin) : null,
     isNight,
+    activeEvents: cityEvents,
+    routeName: detour ? `${gameState.routeName} · deviazione` : gameState.routeName,
   });
 }
 
