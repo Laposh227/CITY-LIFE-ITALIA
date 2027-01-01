@@ -1,12 +1,14 @@
 # CITY LIFE ITALIA
 
 Prototipo 3D leggero, senza build obbligatoria, basato su HTML, CSS, JavaScript
-ESM e Three.js via CDN. `index.html` e' il punto di ingresso per GitHub Pages.
+ESM e Three.js incluso localmente. `index.html` e' il punto di ingresso per GitHub Pages.
 
 ## Avvio
 
 Apri `index.html` tramite un server statico locale o GitHub Pages. Il browser
-deve poter caricare il modulo Three.js dal CDN e supportare WebGL.
+deve supportare WebGL. Three.js 0.170.0 viene caricato da `vendor/three.module.js`,
+quindi il rendering non dipende dal DNS o dalla disponibilita' di un CDN.
+La licenza MIT originale e' inclusa in `vendor/THREE-LICENSE.txt`.
 
 ## Controlli attualmente disponibili
 
@@ -110,7 +112,8 @@ Su Chrome desktop e Android prova il toggle, la navigazione tra avvisi e **Vai
 al luogo**; verifica marker sulla minimappa, deviazione/collisione con un blocco
 in Cortina, traffico rallentato e messaggi con feed online e offline. Controlla
 che il riquadro notizie non copra joystick o azioni touch. La scena completa
-richiede accesso al CDN Three.js e WebGL.
+richiede WebGL; il motore Three.js e' incluso nel repository e non richiede una
+connessione esterna.
 
 ## Sesta micro-fase: fondazione del mondo vivente
 
