@@ -185,16 +185,38 @@ export class WorldSimulation {
   }
 
   load() {
-    if (!this.storage) return { weatherOverride: null, damagedRoads: [], restoredEvents: [] };
+    if (!this.storage) {
+      return {
+        weatherOverride: null,
+        damagedRoads: [],
+        restoredEvents: [],
+        player: { cash: 25, inventory: {} },
+      };
+    }
     try {
       const saved = JSON.parse(this.storage.getItem("city-life-italia-world-v1") || "null");
       return {
         weatherOverride: saved?.weatherOverride || null,
         damagedRoads: Array.isArray(saved?.damagedRoads) ? saved.damagedRoads : [],
         restoredEvents: Array.isArray(saved?.restoredEvents) ? saved.restoredEvents : [],
+        player: {
+          cash: Number.isFinite(saved?.player?.cash)
+            ? Math.max(0, Math.min(20_000, saved.player.cash))
+            : 25,
+          inventory: saved?.player?.inventory && typeof saved.player.inventory === "object"
+            ? Object.fromEntries(Object.entries(saved.player.inventory)
+              .filter(([id, count]) => /^[a-z0-9-]{1,40}$/.test(id)
+                && Number.isInteger(count) && count > 0 && count <= 999))
+            : {},
+        },
       };
     } catch {
-      return { weatherOverride: null, damagedRoads: [], restoredEvents: [] };
+      return {
+        weatherOverride: null,
+        damagedRoads: [],
+        restoredEvents: [],
+        player: { cash: 25, inventory: {} },
+      };
     }
   }
 
@@ -209,6 +231,23 @@ export class WorldSimulation {
 
   setWeatherOverride(type) {
     this.state.weatherOverride = WEATHER_TYPES.includes(type) ? type : null;
+    this.save();
+  }
+
+  getPlayerState() {
+    return {
+      cash: this.state.player.cash,
+      inventory: { ...this.state.player.inventory },
+    };
+  }
+
+  savePlayerState(playerState) {
+    this.state.player = {
+      cash: Math.max(0, Math.min(20_000, Math.round(playerState.cash * 100) / 100)),
+      inventory: Object.fromEntries(Object.entries(playerState.inventory)
+        .filter(([id, count]) => /^[a-z0-9-]{1,40}$/.test(id)
+          && Number.isInteger(count) && count > 0 && count <= 999)),
+    };
     this.save();
   }
 

@@ -137,3 +137,46 @@ Queste informazioni sono una simulazione locale, non dati meteorologici in tempo
 reale. Interni fotografici autorizzati, negozi autentici, soccorritori animati,
 guerre/nucleare e conseguenze permanenti richiedono micro-fasi separate; non sono
 qui rappresentati come sistemi completi.
+
+## Mappa geografica e negozi visitabili
+
+Il controllo **Italia** nella minimappa alterna la vista cittadina a una sagoma
+del territorio nazionale generata dai confini Natural Earth 1:10m, inclusi
+Sicilia, Sardegna e isole minori. I marker usano gli stessi preset e coordinate
+geografiche del gioco; selezionare un marker carica il relativo preset. Il dato
+locale e le licenze/attribuzioni sono in `src/world/italyBoundary.js` e
+`src/world/data/`.
+
+Ogni preset ora ha un negozio con tipologia, arredi interni e collisori propri:
+alimentari a Roma, elettronica a Milano, bar a Venezia, pizzeria/ristorante a
+Napoli e abbigliamento a Cortina. Avvicinati all'ingresso e premi **F** o
+**Interagisci** quando l'attività è aperta secondo l'ora italiana; all'interno
+ci sono scaffali/banconi pertinenti, collisioni con gli arredi, un acquisto
+funzionante e uscita dedicata. L'inventario e il contante sono persistiti nel
+salvataggio locale.
+
+La sagoma Natural Earth è un riferimento nazionale, non una carta catastale o
+una rete viaria cittadina. Le aree giocabili e gli edifici ordinari dei preset
+restano schematici; i nuovi negozi sono ricostruzioni procedurali originali, non
+ambienti di una specifica catena o copie basate su fotografie commerciali.
+Non sono ancora presenti gli interni di tutti gli edifici né dati stradali e
+architettonici 1:1.
+
+## Infrastrutture e servizi pubblici
+
+Ogni preset include edifici pubblici di amministrazione, sanità, istruzione,
+trasporti, emergenza, ambiente, tempo libero e storia/religione. Municipio,
+ospedale, scuola o università, stazione o porto, vigili del fuoco, questura,
+mercato o piazza, centro raccolta e impianti sportivi/culturali sono distinti
+per Roma, Milano, Venezia, Napoli e Cortina. Gli edifici usano geometria
+low-poly, collisori dedicati e ingressi riconoscibili; F/Interagisci mostra il
+servizio pubblico nelle vicinanze e consente una richiesta locale di
+informazioni. Tre mezzi comunali o di manutenzione seguono percorsi semplici
+con InstancedMesh/mesh raggruppati senza texture pesanti.
+
+Questa fase è una fondazione verificabile, non una ricostruzione
+urbanistica 1:1. Non sono ancora presenti dati catastali e cartografici
+ufficiali per ogni indirizzo, interni visitabili per tutti gli edifici,
+personale con procedure animate complete, orari dinamici per ogni servizio,
+sistema di biglietteria integrato o integrazione in tempo reale con reti
+ferroviarie, sanitarie e comunali.

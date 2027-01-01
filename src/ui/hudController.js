@@ -1,4 +1,7 @@
-import { latLonToWorld } from "../world/italyTerrain.js";
+import { CITY_PRESETS, latLonToWorld } from "../world/italyTerrain.js";
+import { ITALY_BOUNDARY } from "../world/italyBoundary.js";
+import { getItalyMapTransform, projectItalyPoint } from "../world/italyMap.js";
+import { PUBLIC_SERVICE_TYPES } from "../world/publicInfrastructure.js";
 
 const formatEuro = (amount) => `€ ${new Intl.NumberFormat("it-IT").format(amount)}`;
 
@@ -31,6 +34,20 @@ export class HudController {
       newsPrevious: document.querySelector("#news-previous"),
       newsNext: document.querySelector("#news-next"),
       mapAlert: document.querySelector("#map-alert"),
+      mapModeButton: document.querySelector("#map-mode-button"),
+      shopPanel: document.querySelector("#shop-panel"),
+      shopName: document.querySelector("#shop-name"),
+      shopHours: document.querySelector("#shop-hours"),
+      shopProduct: document.querySelector("#shop-product"),
+      shopInventory: document.querySelector("#shop-inventory"),
+      shopBuy: document.querySelector("#shop-buy"),
+      shopExit: document.querySelector("#shop-exit"),
+      publicServicePanel: document.querySelector("#public-service-panel"),
+      publicServiceName: document.querySelector("#public-service-name"),
+      publicServiceType: document.querySelector("#public-service-type"),
+      publicServiceStatus: document.querySelector("#public-service-status"),
+      publicServiceInfo: document.querySelector("#public-service-info"),
+      publicServiceClose: document.querySelector("#public-service-close"),
       worldTime: document.querySelector("#world-time"),
       worldWeather: document.querySelector("#world-weather"),
       worldSeason: document.querySelector("#world-season"),
@@ -45,7 +62,25 @@ export class HudController {
     this.newsCityId = null;
     this.newsEnabled = false;
     this.currentMapPlayerWorld = { x: 0, z: 0 };
+    this.mapMode = "city";
+    this.citySelectionHandler = null;
+    this.shopBuyHandler = null;
+    this.shopExitHandler = null;
+    this.publicServiceInfoHandler = null;
+    this.publicServiceCloseHandler = null;
+    this.italyMapCache = new Map();
+    this.italyMapTransform = null;
+    this.elements.mapModeButton.addEventListener("click", () => {
+      this.mapMode = this.mapMode === "city" ? "italy" : "city";
+      this.elements.mapModeButton.textContent = this.mapMode === "city" ? "Italia" : "Città";
+      this.elements.mapModeButton.setAttribute("aria-label",
+        this.mapMode === "city" ? "Mostra la mappa d'Italia" : "Torna alla minimappa della città");
+    });
     this.elements.liveFeedToggle.addEventListener("click", () => this.liveEventsHandler?.());
+    this.elements.shopBuy.addEventListener("click", () => this.shopBuyHandler?.());
+    this.elements.shopExit.addEventListener("click", () => this.shopExitHandler?.());
+    this.elements.publicServiceInfo.addEventListener("click", () => this.publicServiceInfoHandler?.());
+    this.elements.publicServiceClose.addEventListener("click", () => this.publicServiceCloseHandler?.());
     this.elements.newsGo.addEventListener("click", () => {
       const event = this.newsEvents[this.newsIndex];
       if (event) this.newsGoHandler?.(event);
@@ -53,10 +88,26 @@ export class HudController {
     this.elements.newsPrevious.addEventListener("click", () => this.shiftNews(-1));
     this.elements.newsNext.addEventListener("click", () => this.shiftNews(1));
     this.canvas.addEventListener("click", (event) => {
-      if (!this.routeSelectionHandler) return;
       const bounds = this.canvas.getBoundingClientRect();
       const x = ((event.clientX - bounds.left) / bounds.width) * this.canvas.width;
       const y = ((event.clientY - bounds.top) / bounds.height) * this.canvas.height;
+      if (this.mapMode === "italy") {
+        const nearestCity = Object.entries(CITY_PRESETS)
+          .map(([id, preset]) => {
+            const point = projectItalyPoint(preset.origin.lon, preset.origin.lat);
+            return {
+              id,
+              distance: Math.hypot(
+                this.italyMapTransform.centerX + point.x * this.italyMapTransform.scale - x,
+                this.italyMapTransform.centerY + point.y * this.italyMapTransform.scale - y,
+              ),
+            };
+          })
+          .sort((a, b) => a.distance - b.distance)[0];
+        if (nearestCity?.distance <= 24) this.citySelectionHandler?.(nearestCity.id);
+        return;
+      }
+      if (!this.routeSelectionHandler) return;
       const scale = Math.min(this.canvas.width, this.canvas.height) / 2500;
       this.routeSelectionHandler({
         x: this.currentMapPlayerWorld.x + (x - this.canvas.width / 2) / scale,
@@ -67,6 +118,48 @@ export class HudController {
 
   setRouteSelectionHandler(handler) {
     this.routeSelectionHandler = handler;
+  }
+
+  setCitySelectionHandler(handler) {
+    this.citySelectionHandler = handler;
+  }
+
+  setShopHandlers(buyHandler, exitHandler) {
+    this.shopBuyHandler = buyHandler;
+    this.shopExitHandler = exitHandler;
+  }
+
+  setPublicServiceHandlers(infoHandler, closeHandler) {
+    this.publicServiceInfoHandler = infoHandler;
+    this.publicServiceCloseHandler = closeHandler;
+  }
+
+  showPublicService(site) {
+    this.elements.publicServicePanel.hidden = false;
+    this.elements.publicServiceName.textContent = site.name;
+    this.elements.publicServiceType.textContent = PUBLIC_SERVICE_TYPES[site.type] || "Servizio pubblico";
+    this.elements.publicServiceStatus.textContent = "Servizio disponibile · dati locali della sessione";
+  }
+
+  hidePublicService() {
+    this.elements.publicServicePanel.hidden = true;
+  }
+
+  showShop(shop, openingStatus, inventoryCount, cash) {
+    this.elements.shopPanel.hidden = false;
+    this.elements.shopName.textContent = shop.name;
+    this.elements.shopHours.textContent = `${openingStatus.label} · Contanti ${formatEuro(cash)}`;
+    this.elements.shopProduct.textContent =
+      `${shop.product.name} · ${formatEuro(shop.product.price)}`;
+    this.elements.shopInventory.textContent = `Nel tuo inventario: ${inventoryCount}`;
+    this.elements.shopBuy.disabled = !openingStatus.open || cash < shop.product.price;
+    this.elements.shopBuy.textContent = openingStatus.open
+      ? `Acquista · ${formatEuro(shop.product.price)}`
+      : "Negozio chiuso";
+  }
+
+  hideShop() {
+    this.elements.shopPanel.hidden = true;
   }
 
   setLiveEventsHandlers(toggleHandler, goHandler) {
@@ -158,7 +251,7 @@ export class HudController {
     ) * 180 / Math.PI + 360) % 360;
     const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
     const direction = directions[Math.round(bearing / 45) % directions.length];
-    this.elements.city.textContent = city;
+    this.elements.city.textContent = this.mapMode === "italy" ? "Italia" : city;
     this.elements.coordinates.textContent =
       `Lat ${playerLatLon.lat.toFixed(5)} · Lon ${playerLatLon.lon.toFixed(5)}`;
     this.elements.objectiveName.textContent = routeName;
@@ -210,6 +303,10 @@ export class HudController {
     const centerY = height / 2;
     const scale = Math.min(width, height) / 2500;
     context.clearRect(0, 0, width, height);
+    if (this.mapMode === "italy") {
+      this.drawItalyMap(cityId, isNight);
+      return;
+    }
     const dayMapColors = {
       roma: "#28392f",
       milano: "#303b38",
@@ -311,6 +408,65 @@ export class HudController {
     context.fillStyle = isNight ? "#eef3e3" : "#24352f";
     context.font = "bold 13px sans-serif";
     context.fillText("N", width - 15, 15);
+  }
+
+  drawItalyMap(cityId, isNight) {
+    const { width, height } = this.canvas;
+    const context = this.context;
+    const cacheKey = `${width}x${height}:${isNight ? "night" : "day"}`;
+    this.italyMapTransform = getItalyMapTransform(width, height, 20);
+    let cachedMap = this.italyMapCache.get(cacheKey);
+    if (!cachedMap) {
+      cachedMap = document.createElement("canvas");
+      cachedMap.width = width;
+      cachedMap.height = height;
+      const mapContext = cachedMap.getContext("2d");
+      mapContext.fillStyle = isNight ? "#102a3c" : "#164f62";
+      mapContext.fillRect(0, 0, width, height);
+      const { scale, centerX, centerY } = this.italyMapTransform;
+      mapContext.beginPath();
+      for (const polygon of ITALY_BOUNDARY.coordinates) {
+        for (const ring of polygon) {
+          ring.forEach(([longitude, latitude], index) => {
+            const point = projectItalyPoint(longitude, latitude);
+            const x = centerX + point.x * scale;
+            const y = centerY + point.y * scale;
+            if (index === 0) mapContext.moveTo(x, y);
+            else mapContext.lineTo(x, y);
+          });
+          mapContext.closePath();
+        }
+      }
+      mapContext.fillStyle = isNight ? "#3d5140" : "#788866";
+      mapContext.fill("evenodd");
+      mapContext.strokeStyle = isNight ? "#71816b" : "#b1bd90";
+      mapContext.lineWidth = 1.5;
+      mapContext.stroke();
+      this.italyMapCache.set(cacheKey, cachedMap);
+    }
+    context.drawImage(cachedMap, 0, 0);
+
+    const { scale, centerX, centerY } = this.italyMapTransform;
+    context.font = "bold 9px sans-serif";
+    context.textBaseline = "middle";
+    for (const [id, preset] of Object.entries(CITY_PRESETS)) {
+      const point = projectItalyPoint(preset.origin.lon, preset.origin.lat);
+      const x = centerX + point.x * scale;
+      const y = centerY + point.y * scale;
+      context.beginPath();
+      context.arc(x, y, id === cityId ? 5 : 3.5, 0, Math.PI * 2);
+      context.fillStyle = id === cityId ? "#ffd16b" : "#f4fff5";
+      context.fill();
+      context.strokeStyle = "#18312c";
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.fillStyle = isNight ? "#f1f5ed" : "#20352e";
+      const name = id === "cortina" ? "Cortina" : preset.name;
+      context.fillText(name, x + 5, y - 5);
+    }
+    context.fillStyle = isNight ? "#eef3e3" : "#24352f";
+    context.font = "bold 10px sans-serif";
+    context.fillText("N", width - 12, 12);
   }
 
   showToast(message) {

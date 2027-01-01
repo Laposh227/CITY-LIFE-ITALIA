@@ -61,3 +61,20 @@ test("world state persists optional damaged roads", () => {
   restored.restoreRoad("roma-a1");
   assert.equal(restored.state.damagedRoads.includes("roma-a1"), false);
 });
+
+test("store purchases persist wallet and inventory with safe limits", () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const simulation = new WorldSimulation({ storage });
+  simulation.savePlayerState({ cash: 20.5, inventory: { coffee: 1, invalid: -1 } });
+  const reloaded = new WorldSimulation({ storage });
+
+  assert.equal(reloaded.getPlayerState().cash, 20.5);
+  assert.deepEqual(reloaded.getPlayerState().inventory, { coffee: 1 });
+  reloaded.savePlayerState({ cash: 50_000, inventory: { coffee: 1000 } });
+  assert.equal(reloaded.getPlayerState().cash, 20_000);
+  assert.deepEqual(reloaded.getPlayerState().inventory, {});
+});

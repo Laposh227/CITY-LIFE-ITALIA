@@ -1,3 +1,6 @@
+import { createCityShop, SHOP_POSITION } from "./cityShops.js";
+import { createPublicInfrastructure } from "./publicInfrastructure.js";
+
 const METERS_PER_LATITUDE_DEGREE = 111_132;
 const METERS_PER_LONGITUDE_DEGREE = 111_320;
 
@@ -169,6 +172,7 @@ function createBuildingInstances(THREE, cityId, preset) {
     const x = (((index * 73 + layout.seed * 29) % 1500) - 750);
     const z = (((index * 137 + layout.seed * 47) % 1500) - 750);
     if (!isLandAtWorldPoint(x, z, cityId)) continue;
+    if (Math.hypot(x - SHOP_POSITION.x, z - SHOP_POSITION.z) < 42) continue;
     if (Math.hypot(x, z) < 100) continue;
     if (Math.abs(x) < 55 && cityId !== "venezia") continue;
     if (cityId === "roma" && Math.abs(z) < 90) continue;
@@ -429,6 +433,14 @@ export function createCityTerrain(THREE, cityId) {
   const buildings = createBuildingInstances(THREE, cityId, preset);
   terrain.add(buildings);
   terrain.userData.obstacles = buildings.userData.obstacles;
+  const shop = createCityShop(THREE, cityId);
+  terrain.add(shop.exterior);
+  terrain.userData.obstacles.push(shop.exteriorCollider);
+  terrain.userData.shop = shop;
+  const publicInfrastructure = createPublicInfrastructure(THREE, cityId);
+  terrain.add(publicInfrastructure);
+  terrain.userData.obstacles.push(...publicInfrastructure.userData.obstacles);
+  terrain.userData.publicInfrastructure = publicInfrastructure;
 
   const target = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16, 0.16, 2.5, 6),

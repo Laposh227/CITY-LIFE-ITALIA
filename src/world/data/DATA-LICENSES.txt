@@ -1,0 +1,14 @@
+Italy country boundary
+----------------------
+Source: Natural Earth 1:10m Admin 0 Countries, distributed in the world-atlas
+2.0.2 npm package (https://www.npmjs.com/package/world-atlas).
+
+Natural Earth vector data is public domain:
+https://www.naturalearthdata.com/about/terms-of-use/
+
+The world-atlas software/package is copyright 2013-2019 Michael Bostock and
+redistributable under the ISC license. The package license is included in
+this directory as WORLD-ATLAS-LICENSE.txt.
+
+The geometry is suitable for a national overview, not cadastral or navigation
+use. City-level streets and building footprints are not supplied by this file.

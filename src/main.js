@@ -21,6 +21,10 @@ import {
 } from "./world/liveEvents.js";
 import { LiveEventVisuals } from "./world/liveEventVisuals.js";
 import { WorldSimulation } from "./world/worldSimulation.js";
+import {
+  findPublicInfrastructureSite,
+  updatePublicInfrastructure,
+} from "./world/publicInfrastructure.js";
 
 const canvas = document.querySelector("#game-canvas");
 const citySelect = document.querySelector("#city-select");
@@ -80,16 +84,21 @@ let liveEventsService = null;
 const worldSimulation = new WorldSimulation();
 let worldSnapshot = worldSimulation.snapshot();
 let worldCheck = 0;
+const savedPlayerState = worldSimulation.getPlayerState();
 const gameState = {
   health: 100,
   energy: 100,
   oxygen: 100,
   inWater: false,
-  cash: 0,
+  cash: savedPlayerState.cash,
   bank: 0,
   wantedLevel: 0,
+  inventory: savedPlayerState.inventory,
   routeName: `Raggiungi il punto ${city.name}`,
 };
+let isInsideShop = false;
+let publicServiceSite = null;
+let shopInteractQueued = false;
 let verticalVelocity = 0;
 let grounded = true;
 let jumpQueued = false;
@@ -212,6 +221,19 @@ function collidesWithBuildings(x, z, radius) {
 }
 
 function canOccupy(x, z, radius) {
+  if (isInsideShop) {
+    const shop = terrain?.userData.shop;
+    if (!shop) return false;
+    const { minX, maxX, minZ, maxZ } = shop.interiorBounds;
+    if (x - radius < minX || x + radius > maxX || z - radius < minZ || z + radius > maxZ) {
+      return false;
+    }
+    return !shop.interiorColliders.some((obstacle) => {
+      const closestX = Math.max(obstacle.x - obstacle.halfWidth, Math.min(x, obstacle.x + obstacle.halfWidth));
+      const closestZ = Math.max(obstacle.z - obstacle.halfDepth, Math.min(z, obstacle.z + obstacle.halfDepth));
+      return Math.hypot(x - closestX, z - closestZ) < radius;
+    });
+  }
   const onLand = isLandAtWorldPoint(x, z, cityId);
   const inCoastalWater = city.hasWater && Math.abs(x) <= 1450 && Math.abs(z) <= 1450;
   if (!onLand && !inCoastalWater) return false;
@@ -260,9 +282,24 @@ hud.setLiveEventsHandlers(
 );
 
 function setCity(nextCityId) {
+  if (isInsideShop) {
+    isInsideShop = false;
+    hud.hideShop();
+  }
+  publicServiceSite = null;
+  hud.hidePublicService();
   cityId = nextCityId;
   city = getCityPreset(cityId);
   if (terrain) {
+    const previousShop = terrain.userData.shop;
+    terrain.userData.publicInfrastructure?.userData.signTextures?.forEach((texture) => texture?.dispose());
+    scene.remove(previousShop?.interior);
+    previousShop?.signTexture.dispose();
+    previousShop?.interior.traverse((object) => {
+      object.geometry?.dispose();
+      if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+      else object.material?.dispose();
+    });
     scene.remove(terrain);
     terrain.traverse((object) => {
       object.geometry?.dispose();
@@ -280,6 +317,8 @@ function setCity(nextCityId) {
   }
   terrain = createCityTerrain(THREE, cityId);
   scene.add(terrain);
+  scene.add(terrain.userData.shop.interior);
+  terrain.userData.shop.interior.visible = false;
   cityLife = createCityLife(THREE, cityId);
   scene.add(cityLife.group);
   player.position.set(0, 0, 0);
@@ -305,6 +344,122 @@ function setCity(nextCityId) {
 
 function moveAllowed(x, z) {
   return canOccupy(x, z, 1.25);
+}
+
+function getShopOpeningStatus() {
+  const shop = terrain?.userData.shop;
+  return shop ? worldSnapshot.shops[shop.category] : null;
+}
+
+function refreshShopPanel() {
+  const shop = terrain?.userData.shop;
+  const openingStatus = getShopOpeningStatus();
+  if (!shop || !openingStatus) return;
+  hud.showShop(
+    shop,
+    openingStatus,
+    gameState.inventory[shop.product.id] || 0,
+    gameState.cash,
+  );
+}
+
+function exitShop() {
+  if (!isInsideShop) {
+    hud.hideShop();
+    return;
+  }
+  const shop = terrain.userData.shop;
+  isInsideShop = false;
+  terrain.visible = true;
+  cityLife.group.visible = true;
+  carMesh.visible = true;
+  player.visible = true;
+  player.position.set(shop.position.x, 0, shop.position.z + 15);
+  hud.hideShop();
+  cameraController.reset();
+  hud.showToast(`Sei uscito da ${shop.name}`);
+}
+
+function enterShop() {
+  const shop = terrain?.userData.shop;
+  if (!shop || vehicle.active) {
+    hud.showToast("Scendi dal veicolo prima di entrare.");
+    return;
+  }
+  const distance = Math.hypot(
+    player.position.x - shop.entrance.x,
+    player.position.z - shop.entrance.z,
+  );
+  if (distance > 5) {
+    hud.showToast("Avvicinati all'ingresso del negozio.");
+    return;
+  }
+  const openingStatus = getShopOpeningStatus();
+  if (!openingStatus?.open) {
+    if (openingStatus) hud.showToast(openingStatus.label);
+    return;
+  }
+
+  isInsideShop = true;
+  terrain.visible = false;
+  cityLife.group.visible = false;
+  carMesh.visible = false;
+  player.visible = true;
+  player.position.set(shop.exit.x, 0, shop.exit.z);
+  cameraController.reset();
+  refreshShopPanel();
+  hud.showToast(`Sei entrato in ${shop.name}`);
+}
+
+function interactWithShop() {
+  const publicInfrastructure = terrain?.userData.publicInfrastructure;
+  const nearbyPublicSite = findPublicInfrastructureSite(
+    publicInfrastructure,
+    player.position.x,
+    player.position.z,
+    5,
+  );
+  if (nearbyPublicSite) {
+    publicServiceSite = nearbyPublicSite;
+    hud.showPublicService(nearbyPublicSite);
+    hud.showToast(`Ingresso servizio: ${nearbyPublicSite.name}`);
+    return;
+  }
+  if (publicServiceSite) {
+    publicServiceSite = null;
+    hud.hidePublicService();
+  }
+  if (isInsideShop) {
+    const shop = terrain.userData.shop;
+    if (Math.hypot(player.position.x - shop.exit.x, player.position.z - shop.exit.z) > 4) {
+      hud.showToast("Avvicinati all'uscita.");
+      return;
+    }
+    exitShop();
+    return;
+  }
+  enterShop();
+}
+
+function purchaseShopProduct() {
+  if (!isInsideShop) return;
+  const shop = terrain.userData.shop;
+  const openingStatus = getShopOpeningStatus();
+  if (!openingStatus?.open) {
+    hud.showToast(openingStatus?.label || "Negozio chiuso.");
+    refreshShopPanel();
+    return;
+  }
+  if (gameState.cash < shop.product.price) {
+    hud.showToast("Contanti insufficienti.");
+    refreshShopPanel();
+    return;
+  }
+  gameState.cash = Math.round((gameState.cash - shop.product.price) * 100) / 100;
+  gameState.inventory[shop.product.id] = (gameState.inventory[shop.product.id] || 0) + 1;
+  worldSimulation.savePlayerState(gameState);
+  refreshShopPanel();
+  hud.showToast(`Acquistato: ${shop.product.name}`);
 }
 
 function getKeyboardInput() {
@@ -459,9 +614,11 @@ function update(deltaSeconds) {
   if (worldCheck >= 30) {
     syncWorldSimulation();
     worldCheck = 0;
+    if (isInsideShop) refreshShopPanel();
   }
   wantedCooldown = Math.max(0, wantedCooldown - deltaSeconds);
-  updateCityLife(cityLife, deltaSeconds, cityEvents, worldSnapshot);
+  if (!isInsideShop) updateCityLife(cityLife, deltaSeconds, cityEvents, worldSnapshot);
+  if (!isInsideShop) updatePublicInfrastructure(terrain?.userData.publicInfrastructure, deltaSeconds);
   liveEventVisuals?.update(deltaSeconds);
   const keyboard = getKeyboardInput();
   const gamepad = getGamepadInput();
@@ -505,7 +662,8 @@ function update(deltaSeconds) {
   touch.consumePress("brake");
   if (touch.consumePress("vehicle") || gamepad.vehicle || vehicleQueued) toggleVehicle();
   vehicleQueued = false;
-  if (touch.consumePress("interact") || gamepad.interact) showUnavailableAction("interact");
+  if (touch.consumePress("interact") || gamepad.interact || shopInteractQueued) interactWithShop();
+  shopInteractQueued = false;
   if (touch.consumePress("horn") || gamepad.horn) {
     if (vehicle.active) {
       if (!hornQueued) playHorn();
@@ -599,7 +757,7 @@ window.addEventListener("keydown", (event) => {
   if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) event.preventDefault();
   if (key === " " && !event.repeat) jumpQueued = true;
   if (key === "e" && !event.repeat) vehicleQueued = true;
-  if (key === "f" && !event.repeat) showUnavailableAction("interact");
+  if (key === "f" && !event.repeat) shopInteractQueued = true;
   if (key === "h" && !event.repeat && vehicle.active) {
     playHorn();
     hornQueued = true;
@@ -632,6 +790,17 @@ document.addEventListener("mouseup", () => {
 });
 
 citySelect.addEventListener("change", () => setCity(citySelect.value));
+hud.setShopHandlers(purchaseShopProduct, exitShop);
+hud.setPublicServiceHandlers(
+  () => {
+    if (!publicServiceSite) return;
+    hud.showToast(`Informazioni richieste a ${publicServiceSite.name}`);
+  },
+  () => {
+    publicServiceSite = null;
+    hud.hidePublicService();
+  },
+);
 
 hud.setRouteSelectionHandler((target) => {
   routeTarget = target;
@@ -640,6 +809,9 @@ hud.setRouteSelectionHandler((target) => {
     terrain.userData.routeMarker.position.set(target.x, 1.25, target.z);
   }
   hud.showToast("Rotta aggiornata");
+});
+hud.setCitySelectionHandler((nextCityId) => {
+  if (nextCityId !== cityId) setCity(nextCityId);
 });
 
 gpsButton.addEventListener("click", () => {

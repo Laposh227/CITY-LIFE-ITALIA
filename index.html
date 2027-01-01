@@ -123,6 +123,15 @@
         cursor: pointer;
       }
       #gps-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+      #map-mode-button {
+        padding: 2px 4px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: #182729;
+        color: var(--muted);
+        font-size: 9px;
+        cursor: pointer;
+      }
       #coordinates {
         position: absolute;
         bottom: max(18px, env(safe-area-inset-bottom));
@@ -147,6 +156,52 @@
         transition: opacity .2s;
       }
       #toast.visible { opacity: 1; }
+      .shop-panel {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: min(320px, calc(100vw - 32px));
+        padding: 14px;
+        transform: translate(-50%, -50%);
+        pointer-events: auto;
+      }
+      .shop-panel[hidden] { display: none; }
+      .public-service-panel {
+        position: absolute;
+        top: 50%;
+        right: 14px;
+        width: min(290px, calc(100vw - 28px));
+        padding: 13px;
+        transform: translateY(-50%);
+        pointer-events: auto;
+      }
+      .public-service-panel[hidden] { display: none; }
+      .public-service-panel h2 { margin: 0 0 7px; font-size: 14px; }
+      .public-service-panel p { margin: 5px 0; color: var(--muted); font-size: 11px; }
+      .public-service-actions { display: flex; gap: 7px; margin-top: 9px; }
+      .public-service-actions button {
+        flex: 1;
+        min-height: 38px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #20372d;
+        color: #e4f3e7;
+        font-size: 10px;
+      }
+      .shop-panel h2 { margin: 0 0 8px; font-size: 15px; }
+      .shop-panel p { margin: 6px 0; color: var(--muted); font-size: 12px; }
+      .shop-actions { display: flex; gap: 8px; margin-top: 12px; }
+      .shop-actions button {
+        flex: 1;
+        min-height: 40px;
+        padding: 7px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #20372d;
+        color: #e4f3e7;
+        font-size: 11px;
+      }
+      .shop-actions button:disabled { opacity: .48; }
       #status { position: absolute; right: 14px; bottom: 14px; color: var(--muted); font-size: 10px; }
       .news-panel {
         position: absolute;
@@ -274,6 +329,36 @@
         .brand { font-size: 10px; letter-spacing: .07em; }
         #city-select { max-width: 145px; padding: 6px 20px 6px 7px; }
       }
+      @media (max-width: 480px) {
+        .topbar {
+          width: calc(100vw - 16px);
+          justify-content: space-between;
+          gap: 5px;
+          padding: 7px 8px;
+        }
+        .brand { font-size: 10px; letter-spacing: .06em; }
+        .world-status { min-width: 0; max-width: min(92px, 24vw); }
+        .world-status span {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        #city-select {
+          min-width: 0;
+          flex: 1 1 140px;
+          max-width: 140px;
+          padding: 6px 19px 6px 7px;
+          font-size: 12px;
+        }
+        .public-service-panel {
+          right: 8px;
+          bottom: max(300px, calc(env(safe-area-inset-bottom) + 286px));
+          top: auto;
+          width: min(290px, calc(100vw - 16px));
+          transform: none;
+        }
+      }
     </style>
     <script type="importmap">
       {
@@ -330,7 +415,7 @@
           <canvas id="minimap" width="312" height="236" aria-label="Minimappa 2D: tocca o clicca per impostare la rotta" title="Tocca o clicca per impostare una destinazione"></canvas>
           <span id="map-alert" hidden></span>
         </div>
-        <div class="map-caption"><span id="map-city">Roma</span><button id="gps-button" type="button" aria-label="Attiva GPS del dispositivo" aria-pressed="false">GPS</button><span id="time-theme">GIORNO</span></div>
+        <div class="map-caption"><span id="map-city">Roma</span><button id="gps-button" type="button" aria-label="Attiva GPS del dispositivo" aria-pressed="false">GPS</button><button id="map-mode-button" type="button" aria-label="Mostra la mappa d'Italia">Italia</button><span id="time-theme">GIORNO</span></div>
       </section>
       <aside class="news-panel panel" aria-label="Notizie attive">
         <div class="news-header">
@@ -347,6 +432,25 @@
         </div>
       </aside>
       <output id="coordinates" class="panel" aria-live="off">Lat — · Lon —</output>
+      <section id="shop-panel" class="shop-panel panel" aria-label="Negozio" hidden>
+        <h2 id="shop-name">Negozio</h2>
+        <p id="shop-hours">Orario di apertura</p>
+        <p id="shop-product">Prodotto</p>
+        <p id="shop-inventory">Nel tuo inventario: 0</p>
+        <div class="shop-actions">
+          <button id="shop-buy" type="button">Acquista</button>
+          <button id="shop-exit" type="button">Esci</button>
+        </div>
+      </section>
+      <section id="public-service-panel" class="public-service-panel panel" aria-label="Servizio pubblico" hidden>
+        <h2 id="public-service-name">Servizio pubblico</h2>
+        <p id="public-service-type">Categoria</p>
+        <p id="public-service-status">Attività disponibile</p>
+        <div class="public-service-actions">
+          <button id="public-service-info" type="button">Richiedi informazioni</button>
+          <button id="public-service-close" type="button">Chiudi</button>
+        </div>
+      </section>
       <div id="toast" class="panel" role="status" aria-live="polite"></div>
       <div id="status">GPS dispositivo non attivo</div>
 
