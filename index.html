@@ -58,6 +58,15 @@
         white-space: nowrap;
       }
       .brand { font-size: 12px; font-weight: 800; letter-spacing: .12em; }
+      .world-status {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 2px 8px;
+        color: var(--muted);
+        font-size: 9px;
+        line-height: 1.15;
+      }
+      #world-weather { color: #d8e8df; }
       #city-select {
         max-width: 190px;
         padding: 7px 28px 7px 9px;
@@ -168,6 +177,9 @@
       .touch-controls { display: none; }
       @media (pointer: coarse), (max-width: 760px) {
         .touch-controls { display: block; }
+        .topbar { gap: 6px; max-width: calc(100vw - 16px); }
+        .world-status { grid-template-columns: auto; max-width: 118px; }
+        #world-season, #world-traffic { display: none; }
         .stats { top: max(66px, calc(env(safe-area-inset-top) + 58px)); width: min(210px, 48vw); left: 8px; padding: 9px; }
         .account { top: max(66px, calc(env(safe-area-inset-top) + 58px)); width: min(190px, 44vw); right: 8px; padding: 9px; }
         .clues { flex-wrap: wrap; gap: 3px; }
@@ -276,6 +288,10 @@
     <main class="hud" aria-label="Interfaccia di gioco">
       <header class="topbar panel">
         <span class="brand">CITY LIFE ITALIA</span>
+        <span class="world-status" aria-label="Ora, meteo e traffico del mondo">
+          <span id="world-time">—</span><span id="world-weather">—</span>
+          <span id="world-season">—</span><span id="world-traffic">—</span>
+        </span>
         <label class="sr-only" for="city-select">Città</label>
         <select id="city-select" aria-label="Seleziona città">
           <option value="roma">Roma</option>

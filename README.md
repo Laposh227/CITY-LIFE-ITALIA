@@ -111,3 +111,26 @@ al luogo**; verifica marker sulla minimappa, deviazione/collisione con un blocco
 in Cortina, traffico rallentato e messaggi con feed online e offline. Controlla
 che il riquadro notizie non copra joystick o azioni touch. La scena completa
 richiede accesso al CDN Three.js e WebGL.
+
+## Sesta micro-fase: fondazione del mondo vivente
+
+È stata aggiunta una simulazione locale leggera per orario italiano, stagioni,
+festività fisse, fasce di traffico e meteo deterministico. Il HUD mostra ora
+italiana, stagione, festività, meteo, temperatura, vento e densità del traffico.
+Il meteo modifica la nebbia e il ritmo di pedoni e veicoli; traffico reale,
+maggiore negli orari di punta e ridotto di notte, ha sostituito il ritmo fisso
+della città.
+
+Il traffico instanziato include ora auto, motociclette, autobus e camion a
+bassa complessità. I pedoni hanno ruoli visuali diversi e velocità variabili.
+Sono disponibili profili di orario di apertura per supermercati, farmacie,
+centri commerciali, negozi, bar, ristoranti, pizzerie, gelaterie, concessionari,
+officine e hotel. Le modifiche al mondo possono essere salvate in `localStorage`
+quando disponibile, inclusa la lista delle strade danneggiate.
+
+Il meteo può essere impostato temporaneamente con
+`?worldWeather=pioggia` (oppure `sereno`, `nuvoloso`, `nebbia`, `vento`).
+Queste informazioni sono una simulazione locale, non dati meteorologici in tempo
+reale. Interni fotografici autorizzati, negozi autentici, soccorritori animati,
+guerre/nucleare e conseguenze permanenti richiedono micro-fasi separate; non sono
+qui rappresentati come sistemi completi.

@@ -22,6 +22,8 @@ const ROUTES = {
 };
 
 const routeMetrics = new WeakMap();
+const PEDESTRIAN_COLORS = [0xe4c88b, 0x7eb0a1, 0xd08a78, 0x9b98c7, 0xb9c6dc];
+const VEHICLE_TYPES = ["car", "car", "motorcycle", "bus", "truck", "car", "car", "motorcycle"];
 
 function getRouteMetrics(route) {
   let metrics = routeMetrics.get(route);
@@ -68,7 +70,8 @@ function updateInstances(agents, route, deltaSeconds, speedMultiplier, dummy) {
     const position = sampleRoute(route, agent.distance);
     dummy.position.set(position.x, agent.height, position.z);
     dummy.rotation.set(0, position.heading, 0);
-    dummy.scale.set(1, 1, 1);
+    const scale = agent.scale || [1, 1, 1];
+    dummy.scale.set(scale[0], scale[1], scale[2]);
     dummy.updateMatrix();
     agent.body.setMatrixAt(agent.index, dummy.matrix);
     if (agent.cabin) {
@@ -81,7 +84,7 @@ function updateInstances(agents, route, deltaSeconds, speedMultiplier, dummy) {
 }
 
 function createCarTraffic(THREE, route, dummy) {
-  const count = 4;
+  const count = 8;
   const body = new THREE.InstancedMesh(
     new THREE.BoxGeometry(2.1, 1, 4),
     new THREE.MeshStandardMaterial({ color: 0xc64d43, roughness: 0.85 }),
@@ -96,16 +99,32 @@ function createCarTraffic(THREE, route, dummy) {
   cabin.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   const routeLength = getRouteMetrics(route).total;
-  const agents = Array.from({ length: count }, (_, index) => ({
-    index,
-    body,
-    cabin,
-    height: 0.8,
-    cabinOffset: 0.65,
-    distance: routeLength * index / count,
-    speed: 18 + index * 1.5,
-    routeLength,
-  }));
+  const agents = Array.from({ length: count }, (_, index) => {
+    const type = VEHICLE_TYPES[index];
+    const scale = type === "bus" ? [1.45, 1.55, 2.5]
+      : type === "truck" ? [1.25, 1.25, 1.45]
+        : type === "motorcycle" ? [0.42, 0.65, 0.72] : [1, 1, 1];
+    return {
+      index,
+      body,
+      cabin: type === "motorcycle" ? null : cabin,
+      vehicleType: type,
+      scale,
+      height: type === "motorcycle" ? 0.58 : type === "bus" ? 1.15 : 0.8,
+      cabinOffset: type === "bus" ? 0.82 : 0.65,
+      distance: routeLength * index / count,
+      speed: type === "bus" ? 12 : type === "truck" ? 14 : type === "motorcycle" ? 21 : 17 + index * 0.7,
+      routeLength,
+    };
+  });
+  for (const agent of agents) {
+    if (agent.vehicleType !== "motorcycle") continue;
+    dummy.position.set(0, -1000, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(0, 0, 0);
+    dummy.updateMatrix();
+    cabin.setMatrixAt(agent.index, dummy.matrix);
+  }
   updateInstances(agents, route, 0, 1, dummy);
   body.instanceMatrix.needsUpdate = true;
   cabin.instanceMatrix.needsUpdate = true;
@@ -121,14 +140,20 @@ function createPedestrianTraffic(THREE, route, dummy) {
   );
   body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const routeLength = getRouteMetrics(route).total;
-  const agents = Array.from({ length: count }, (_, index) => ({
-    index,
-    body,
-    height: 0.9,
-    distance: routeLength * index / count,
-    speed: 1 + (index % 3) * 0.18,
-    routeLength,
-  }));
+  const roles = ["pendolare", "acquirente", "turista", "studente", "lavoratore"];
+  const agents = Array.from({ length: count }, (_, index) => {
+    body.setColorAt(index, new THREE.Color(PEDESTRIAN_COLORS[index % PEDESTRIAN_COLORS.length]));
+    return {
+      index,
+      body,
+      role: roles[index % roles.length],
+      height: 0.9,
+      distance: routeLength * index / count,
+      speed: 0.8 + (index % 4) * 0.25,
+      routeLength,
+    };
+  });
+  body.instanceColor.needsUpdate = true;
   updateInstances(agents, route, 0, 1, dummy);
   body.instanceMatrix.needsUpdate = true;
   return { body, agents };
@@ -153,10 +178,14 @@ export function createCityLife(THREE, cityId) {
   };
 }
 
-export function updateCityLife(cityLife, deltaSeconds, events = []) {
+export function updateCityLife(cityLife, deltaSeconds, events = [], worldSnapshot = null) {
   const route = ROUTES[cityLife.cityId];
+  const trafficProfile = worldSnapshot?.traffic;
+  const trafficMultiplier = trafficProfile
+    ? trafficProfile.multiplier * (trafficProfile.weatherMultiplier || 1)
+    : 1;
   updateInstances(cityLife.traffic.agents, route.cars, deltaSeconds, (position) => {
-    let multiplier = 1;
+    let multiplier = trafficMultiplier;
     for (const event of events) {
       const distance = Math.hypot(position.x - event.world.x, position.z - event.world.z);
       if (event.blocksRoad && distance < 28) multiplier = Math.min(multiplier, 0.12);
@@ -166,7 +195,11 @@ export function updateCityLife(cityLife, deltaSeconds, events = []) {
     }
     return multiplier;
   }, cityLife.dummy);
-  updateInstances(cityLife.pedestrians.agents, route.pedestrians, deltaSeconds, 1, cityLife.dummy);
+  const pedestrianMultiplier = worldSnapshot?.dateInfo?.hour >= 22
+    || worldSnapshot?.dateInfo?.hour < 6 ? 0.35 : trafficMultiplier;
+  updateInstances(cityLife.pedestrians.agents, route.pedestrians, deltaSeconds,
+    pedestrianMultiplier * (worldSnapshot?.weather?.type === "pioggia" ? 0.72 : 1),
+    cityLife.dummy);
   cityLife.traffic.body.instanceMatrix.needsUpdate = true;
   cityLife.traffic.cabin.instanceMatrix.needsUpdate = true;
   cityLife.pedestrians.body.instanceMatrix.needsUpdate = true;

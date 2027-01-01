@@ -31,6 +31,10 @@ export class HudController {
       newsPrevious: document.querySelector("#news-previous"),
       newsNext: document.querySelector("#news-next"),
       mapAlert: document.querySelector("#map-alert"),
+      worldTime: document.querySelector("#world-time"),
+      worldWeather: document.querySelector("#world-weather"),
+      worldSeason: document.querySelector("#world-season"),
+      worldTraffic: document.querySelector("#world-traffic"),
     };
     this.toastTimeout = 0;
     this.routeSelectionHandler = null;
@@ -142,6 +146,7 @@ export class HudController {
     isNight,
     activeEvents = [],
     routeName = gameState.routeName,
+    worldSnapshot = null,
   }) {
     const distance = Math.hypot(
       routeTarget.x - playerWorld.x,
@@ -173,6 +178,16 @@ export class HudController {
     this.elements.stars.textContent = "★".repeat(wantedLevel) + "☆".repeat(6 - wantedLevel);
     this.elements.stars.setAttribute("aria-label", `Ricercato: ${wantedLevel} stelle`);
     this.elements.theme.textContent = isNight ? "NOTTE" : "GIORNO";
+    if (worldSnapshot) {
+      const { dateInfo, weather, traffic } = worldSnapshot;
+      this.elements.worldTime.textContent =
+        `${String(dateInfo.hour).padStart(2, "0")}:${String(dateInfo.minute).padStart(2, "0")}`;
+      this.elements.worldWeather.textContent =
+        `${weather.label} · ${weather.temperature}°C · vento ${weather.wind} km/h`;
+      this.elements.worldSeason.textContent =
+        `${dateInfo.season[0].toUpperCase()}${dateInfo.season.slice(1)}${dateInfo.holiday ? ` · ${dateInfo.holiday}` : ""}`;
+      this.elements.worldTraffic.textContent = traffic.label;
+    }
 
     const geoPlayer = latLonToWorld(playerLatLon.lat, playerLatLon.lon, origin);
     this.currentMapPlayerWorld = geoPlayer;

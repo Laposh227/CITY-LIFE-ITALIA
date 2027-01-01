@@ -20,6 +20,7 @@ import {
   resolveLiveEventDetour,
 } from "./world/liveEvents.js";
 import { LiveEventVisuals } from "./world/liveEventVisuals.js";
+import { WorldSimulation } from "./world/worldSimulation.js";
 
 const canvas = document.querySelector("#game-canvas");
 const citySelect = document.querySelector("#city-select");
@@ -76,6 +77,9 @@ let cityEvents = [];
 let liveEventStatus = "Feed disattivato";
 let liveEventVisuals = null;
 let liveEventsService = null;
+const worldSimulation = new WorldSimulation();
+let worldSnapshot = worldSimulation.snapshot();
+let worldCheck = 0;
 const gameState = {
   health: 100,
   energy: 100,
@@ -180,6 +184,25 @@ function syncLighting() {
   sunlight.intensity = isNight ? 0.45 : 2.2;
 }
 
+function syncWorldSimulation(force = false) {
+  worldSnapshot = worldSimulation.snapshot();
+  const weather = worldSnapshot.weather;
+  if (weather.type === "pioggia") {
+    scene.fog.near = 58;
+    scene.fog.far = 145;
+  } else if (weather.type === "nebbia") {
+    scene.fog.near = 24;
+    scene.fog.far = 95;
+  } else {
+    scene.fog.near = 75;
+    scene.fog.far = 175;
+  }
+  if (force) hud.showToast(`${weather.label} · ${worldSnapshot.dateInfo.season}`);
+}
+
+const weatherOverride = new URLSearchParams(globalThis.location?.search || "").get("worldWeather");
+if (weatherOverride) worldSimulation.setWeatherOverride(weatherOverride);
+
 function collidesWithBuildings(x, z, radius) {
   return (terrain?.userData.obstacles || []).some((obstacle) => {
     const closestX = Math.max(obstacle.x - obstacle.halfWidth, Math.min(x, obstacle.x + obstacle.halfWidth));
@@ -275,6 +298,7 @@ function setCity(nextCityId) {
   cameraController.reset();
   document.querySelector("#objective-name").textContent = `Raggiungi il punto ${city.name}`;
   citySelect.value = cityId;
+  syncWorldSimulation();
   refreshLiveCityState();
   hud.showToast(`Sei a ${city.name}`);
 }
@@ -427,12 +451,17 @@ function updateVehicle(deltaSeconds, steering, accelerate, brake) {
 
 function update(deltaSeconds) {
   lightingCheck += deltaSeconds;
+  worldCheck += deltaSeconds;
   if (lightingCheck >= 30) {
     syncLighting();
     lightingCheck = 0;
   }
+  if (worldCheck >= 30) {
+    syncWorldSimulation();
+    worldCheck = 0;
+  }
   wantedCooldown = Math.max(0, wantedCooldown - deltaSeconds);
-  updateCityLife(cityLife, deltaSeconds, cityEvents);
+  updateCityLife(cityLife, deltaSeconds, cityEvents, worldSnapshot);
   liveEventVisuals?.update(deltaSeconds);
   const keyboard = getKeyboardInput();
   const gamepad = getGamepadInput();
@@ -549,6 +578,7 @@ function update(deltaSeconds) {
     isNight,
     activeEvents: cityEvents,
     routeName: detour ? `${gameState.routeName} · deviazione` : gameState.routeName,
+    worldSnapshot,
   });
 }
 
